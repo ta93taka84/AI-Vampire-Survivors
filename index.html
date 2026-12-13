@@ -29,6 +29,8 @@
         <input id="levelup-input" type="text" autocomplete="off" placeholder="例：炎の鞭 / fire whip" />
         <div class="meter"><span id="levelup-count"></span></div>
         <button id="levelup-submit">決定（Enter）</button>
+        <p id="levelup-status" class="status hidden"></p>
+        <button id="levelup-skip" class="secondary hidden">待たずに代替武器にする</button>
       </div>
     </div>
 
@@ -41,6 +43,26 @@
     </div>
 
     <div id="toast" class="hidden"></div>
+
+    <button id="bias-open" class="dev-button">日英テスト</button>
+    <div id="bias" class="modal hidden">
+      <div class="panel wide">
+        <h2>日英バイアステスト</h2>
+        <p>同じ意味の日本語と英語の10組で武器を作り、強さ（パワー）の差を比べます。Claude を20回呼びます。キャッシュは使いません。</p>
+        <div class="bias-actions">
+          <button id="bias-run">実行</button>
+          <button id="bias-close" class="secondary">閉じる</button>
+        </div>
+        <p id="bias-status" class="status"></p>
+        <div class="scroll">
+          <table id="bias-table">
+            <thead><tr><th>日本語</th><th>英語</th><th>キー（日/英）</th><th>種類（日/英）</th><th>素の強さ 日/英</th><th>最終 日/英</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p id="bias-summary"></p>
+      </div>
+    </div>
 
     <div id="result" class="modal hidden">
       <div class="panel">

@@ -31,3 +31,16 @@
   - 初期武器「マジックボルト」も同じスキーマの武器として1枠を使う
 - 理由: LLM 出力を信用せずゲーム側で強さを保証するため。成長はレベルで表現し、生成時点の強さだけを予算で揃える
 - 採用しなかった代替案: DPS 期待値での予算計算（archetype ごとに式が必要で複雑。フェーズ4で必要なら検討）
+
+## 2026-12-13 フェーズ3 方式変更：Artifact から直接 Claude を呼ぶ
+- 決めたこと:
+  - LLM 接続は Cloudflare Workers 中継をやめ、claude.ai Artifact の sample 機能で呼ぶ（モデルは quick 段＝Haiku 相当。generator.ts の LLM.modelTier で変更可）
+  - API キーはどこにも置かない（閲覧者本人の Claude 利用枠で動く）。Gemini 対応は対象外になった
+  - キャッシュは Artifact の共有DB（weapons/<key> と inputs/i<hash>）。DB が無い環境ではメモリのみ
+  - レート制限は IP 単位ではなくページ単位（1分12回）＋プラットフォーム側の制限
+  - タイムアウト 20 秒。3 秒後から「待たずに代替武器にする」ボタンを出す
+  - 不適切判定は LLM の inappropriate フラグ（および refused）。該当時は入力を名前に使わない代替武器
+  - 日英バイアステストは Artifact 上の「日英テスト」ボタンで実行（実 LLM が必要なため）。集計ロジックは vitest で検証
+  - Artifact: https://claude.ai/artifact/UdQZnGVbvb1mqWWpR1xAPa （非公開、`npm run build:play` → dist/artifact.html を公開）
+- 理由: API キーとアカウント準備なしで、実際の LLM 生成込みのテストプレイをすぐ始められる（ユーザー選択）
+- 採用しなかった代替案: Cloudflare Workers + Gemini/Claude API（キー・アカウント・デプロイが必要）

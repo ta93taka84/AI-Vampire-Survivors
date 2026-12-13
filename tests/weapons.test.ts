@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { balance, ON_HIT_COST, POWER_BUDGET, powerOf, STAT_RANGES, USED_STATS } from "../src/weapons/balance";
-import { generateWeapon } from "../src/weapons/generator";
+import { generateWeapon as gen } from "../src/weapons/generator";
+import { MemoryStore } from "../src/weapons/store";
 import { mockWeaponJson } from "../src/weapons/mock";
 import { STAT_KEYS, validateSpec } from "../src/weapons/schema";
 import type { WeaponSpec } from "../src/weapons/schema";
+
+// LLM なし（モック）で生成する
+const generateWeapon = async (w: string) => (await gen(w, { sample: null, store: new MemoryStore() })).spec;
 
 const randomWord = (i: number) => `word-${i}-${(i * 7919).toString(36)}`;
 

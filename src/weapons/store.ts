@@ -1,0 +1,65 @@
+import type { Db } from "../llm/runtime";
+import { fnv1a } from "./mock";
+import { validateSpec } from "./schema";
+import type { WeaponSpec } from "./schema";
+
+// 武器のキャッシュ。
+// - 入力キャッシュ: 正規化した入力 → 武器（同じ言葉は同じ結果）
+// - キーキャッシュ: 正規化キー → 武器の性能（「炎の鞭」と「fire whip」が同じ性能になる）
+export interface WeaponStore {
+  getInput(norm: string): Promise<WeaponSpec | null>;
+  setInput(norm: string, spec: WeaponSpec): Promise<void>;
+  getKey(key: string): Promise<WeaponSpec | null>;
+  setKey(key: string, spec: WeaponSpec, meta: Record<string, unknown>): Promise<void>;
+}
+
+export class MemoryStore implements WeaponStore {
+  private inputs = new Map<string, WeaponSpec>();
+  private keys = new Map<string, WeaponSpec>();
+  async getInput(norm: string) { return this.inputs.get(norm) ?? null; }
+  async setInput(norm: string, spec: WeaponSpec) { this.inputs.set(norm, spec); }
+  async getKey(key: string) { return this.keys.get(key) ?? null; }
+  async setKey(key: string, spec: WeaponSpec) { this.keys.set(key, spec); }
+}
+
+const READ_TIMEOUT_MS = 3000;
+
+// Artifact の共有DBに保存する（全プレイヤー共通）。読めないときはメモリだけで動く。
+// DB の中身は他の人も書けるため、読んだら必ず検証し直す（呼び出し側で balance も通す）。
+export class DbStore implements WeaponStore {
+  private mem = new MemoryStore();
+  constructor(private db: Db) {}
+
+  private async read(path: string): Promise<WeaponSpec | null> {
+    try {
+      const snap = await Promise.race([
+        this.db.doc(path).get(),
+        new Promise<null>((r) => setTimeout(() => r(null), READ_TIMEOUT_MS)),
+      ]);
+      if (!snap || !snap.exists) return null;
+      return validateSpec(snap.data()?.spec);
+    } catch {
+      return null;
+    }
+  }
+
+  private write(path: string, data: Record<string, unknown>): void {
+    // 書き込み失敗（閲覧のみの権限など）はゲームを止めない
+    this.db.doc(path).set(data).catch(() => {});
+  }
+
+  async getInput(norm: string) {
+    return (await this.mem.getInput(norm)) ?? this.read(`inputs/i${fnv1a(norm).toString(16)}`);
+  }
+  async setInput(norm: string, spec: WeaponSpec) {
+    await this.mem.setInput(norm, spec);
+    this.write(`inputs/i${fnv1a(norm).toString(16)}`, { input: norm, spec: { ...spec } });
+  }
+  async getKey(key: string) {
+    return (await this.mem.getKey(key)) ?? this.read(`weapons/${key}`);
+  }
+  async setKey(key: string, spec: WeaponSpec, meta: Record<string, unknown>) {
+    await this.mem.setKey(key, spec);
+    this.write(`weapons/${key}`, { spec: { ...spec }, ...meta });
+  }
+}

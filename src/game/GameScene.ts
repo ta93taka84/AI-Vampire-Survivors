@@ -1,8 +1,11 @@
 import Phaser from "phaser";
 import { EFFECTS, ENEMY, PLAYER, RUN_SECONDS, SPAWN, WEAPON_SLOTS, XP } from "../config";
 import { showResult, showWeaponToast, updateHud } from "../ui/hud";
-import { askUpgrade, askWord } from "../ui/levelUpModal";
+import { askUpgrade, askWordAndGenerate } from "../ui/levelUpModal";
+import { uiPause } from "../ui/pause";
 import { generateWeapon, STARTER_WEAPON } from "../weapons/generator";
+import type { GenerateResult } from "../weapons/generator";
+import { getGeneratorDeps } from "../weapons/deps";
 import { normalizeForCache } from "../weapons/mock";
 import { createWeapon, nearestEnemies, stepBullets } from "../weapons/runtime";
 import type { CombatContext, Weapon } from "../weapons/runtime";
@@ -66,7 +69,7 @@ export class GameScene extends Phaser.Scene {
     // タブ復帰時などの大きな delta で敵がワープしないよう上限を設ける
     const dt = Math.min(deltaMs / 1000, 0.05);
 
-    if (!this.paused && !this.ended) {
+    if (!this.paused && !this.ended && !uiPause.active) {
       this.step(dt);
       if (this.pendingLevelUps > 0 && !this.ended) void this.runLevelUps();
     }
@@ -283,9 +286,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   private async addWeaponFromWord(): Promise<void> {
-    const word = await askWord();
-    const spec = await generateWeapon(word);
-    console.log("[weapon]", word, spec);
+    const result = await askWordAndGenerate(async (word, signal) =>
+      generateWeapon(word, await getGeneratorDeps(), { signal }),
+    );
+    const { spec } = result;
+    console.log("[weapon]", result);
 
     // 同じ武器（同じキー）を既に持っていれば、その武器の強化にする
     const owned = this.weapons.find(
@@ -297,7 +302,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     this.weapons.push(createWeapon(spec));
-    showWeaponToast(spec, "新しい武器");
+    showWeaponToast(spec, sourceLabel(result));
   }
 
   private finish(cleared: boolean): void {
@@ -344,5 +349,24 @@ export class GameScene extends Phaser.Scene {
 
     g.fillStyle(0x6fd06f, 1);
     g.fillCircle(this.player.x, this.player.y, PLAYER.radius);
+  }
+}
+
+const FALLBACK_LABEL: Record<NonNullable<GenerateResult["reason"]>, string> = {
+  timeout: "時間切れ",
+  skipped: "スキップ",
+  rate_limited: "回数上限",
+  invalid: "生成失敗",
+  inappropriate: "不適切な語",
+  not_granted: "Claude未許可",
+  error: "通信エラー",
+};
+
+function sourceLabel(r: GenerateResult): string {
+  switch (r.source) {
+    case "llm": return r.sharedKey ? "新しい武器（同じ意味の武器と同性能）" : "新しい武器";
+    case "cache": return "新しい武器（キャッシュ）";
+    case "mock": return "新しい武器（モック）";
+    case "fallback": return `代替武器（${FALLBACK_LABEL[r.reason ?? "error"]}）`;
   }
 }

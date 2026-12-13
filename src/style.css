@@ -67,3 +67,20 @@ html, body {
 }
 #toast .title { font-size: 16px; font-weight: 700; }
 #toast .meta { color: #aab; margin-top: 4px; }
+
+.panel .status { margin: 14px 0 8px; color: #cfd6ff; }
+.panel button.secondary { background: #3a3f52; font-size: 13px; padding: 6px 14px; }
+
+.dev-button {
+  position: fixed; right: 12px; bottom: 12px;
+  padding: 6px 12px; font-size: 12px; font-family: inherit;
+  color: #ccd; background: #2a2f3d; border: 1px solid #445; border-radius: 4px; cursor: pointer;
+}
+.panel.wide { width: min(860px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow-y: auto; text-align: left; }
+.panel.wide h2, .panel.wide > p { text-align: left; }
+.bias-actions { display: flex; gap: 8px; }
+.scroll { overflow-x: auto; }
+#bias-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#bias-table th, #bias-table td { padding: 4px 6px; border-bottom: 1px solid #334; text-align: left; white-space: nowrap; }
+#bias-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+#bias-table tr.mismatch td { color: #ffb366; }
