@@ -1,0 +1,76 @@
+import { normalizeInput } from "../ui/inputLimit";
+import { ARCHETYPES, ELEMENTS, ON_HIT, sanitizeKey } from "./schema";
+import type { Archetype } from "./schema";
+
+// 入力文字列のハッシュから決定的に武器 JSON を作る。
+// モックモードの生成器であり、LLM 失敗時の代替武器でもある。
+
+function fnv1a(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+function mulberry32(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const ARCHETYPE_JA: Record<Archetype, string> = {
+  projectile: "飛び道具",
+  orbit: "周回",
+  aura: "オーラ",
+  beam: "ビーム",
+  area: "範囲",
+};
+
+const hasJapanese = (s: string) => /[぀-ヿ㐀-鿿]/.test(s);
+
+export function normalizeForCache(input: string): string {
+  return normalizeInput(input).toLowerCase();
+}
+
+// 返り値は検証前の生 JSON（数値はわざと範囲外も出す。balance で制限される前提）
+export function mockWeaponJson(input: string): Record<string, unknown> {
+  const norm = normalizeForCache(input);
+  const seed = fnv1a(norm);
+  const rnd = mulberry32(seed);
+  const pick = <T>(list: readonly T[]) => list[Math.floor(rnd() * list.length)];
+
+  const archetype = pick(ARCHETYPES);
+  const element = pick(ELEMENTS);
+  // sort に乱数比較関数を渡すと実行環境ごとに乱数の消費数が変わるため、Fisher–Yates で混ぜる
+  const shuffled = [...ON_HIT];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const effects = shuffled.slice(0, Math.floor(rnd() * 3));
+  const name = normalizeInput(input);
+  const asciiKey = sanitizeKey(norm);
+
+  return {
+    key: asciiKey || `w_${seed.toString(16)}`,
+    name,
+    description: hasJapanese(name)
+      ? `「${name}」から生まれた${ARCHETYPE_JA[archetype]}の武器`
+      : `A ${archetype} weapon born from "${name}"`,
+    archetype,
+    element,
+    damage: 0 + rnd() * 60,
+    cooldown: 0.1 + rnd() * 5,
+    count: Math.floor(rnd() * 9),
+    speed: rnd() * 900,
+    pierce: Math.floor(rnd() * 12),
+    area: rnd() * 4,
+    onHit: effects,
+  };
+}

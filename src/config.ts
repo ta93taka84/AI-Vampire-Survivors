@@ -41,3 +41,18 @@ export const INPUT_LIMIT = {
   narrowWeight: 1,
   wideWeight: 2.5,
 };
+
+export const WEAPON_SLOTS = 6;
+
+// onHit 効果の強さ
+export const EFFECTS = {
+  slowFactor: 0.5, // 移動速度の倍率
+  slowSeconds: 1.5,
+  burnSeconds: 2,
+  burnDpsRatio: 0.3, // 命中ダメージに対する毎秒の燃焼ダメージ
+  knockback: 24, // px
+  chainRange: 120,
+  chainRatio: 0.5,
+  splitCount: 2,
+  splitRatio: 0.4,
+};

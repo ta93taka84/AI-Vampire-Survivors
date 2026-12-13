@@ -9,6 +9,9 @@ export interface Enemy extends Vec {
   speed: number;
   hitFlash: number; // 被弾表示の残り秒数
   dead: boolean;
+  slowTimer: number; // 鈍足の残り秒数
+  burnTimer: number; // 燃焼の残り秒数
+  burnDps: number;
 }
 
 export interface Gem extends Vec {
@@ -23,5 +26,6 @@ export interface Bullet extends Vec {
   pierceLeft: number;
   life: number;
   radius: number;
+  color: number;
   hit: Set<Enemy>; // 同じ敵に複数回当たらないように
 }

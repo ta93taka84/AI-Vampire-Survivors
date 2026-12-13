@@ -1,9 +1,12 @@
 import Phaser from "phaser";
-import { ENEMY, PLAYER, RUN_SECONDS, SPAWN, XP } from "../config";
-import { showResult, updateHud } from "../ui/hud";
-import { askWord } from "../ui/levelUpModal";
+import { EFFECTS, ENEMY, PLAYER, RUN_SECONDS, SPAWN, WEAPON_SLOTS, XP } from "../config";
+import { showResult, showWeaponToast, updateHud } from "../ui/hud";
+import { askUpgrade, askWord } from "../ui/levelUpModal";
+import { generateWeapon, STARTER_WEAPON } from "../weapons/generator";
+import { normalizeForCache } from "../weapons/mock";
+import { createWeapon, nearestEnemies, stepBullets } from "../weapons/runtime";
+import type { CombatContext, Weapon } from "../weapons/runtime";
 import { clearKeys, moveVector } from "./keyboard";
-import { MagicBolt } from "./MagicBolt";
 import type { Bullet, Enemy, Gem } from "./types";
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -14,8 +17,10 @@ export class GameScene extends Phaser.Scene {
   private player = { x: 0, y: 0, hp: PLAYER.maxHp };
   private enemies: Enemy[] = [];
   private gems: Gem[] = [];
-  private bullets: Bullet[] = [];
-  private weapon = new MagicBolt();
+  private weapons: Weapon[] = [];
+  private shards: Bullet[] = []; // split で飛び散る破片
+  private chainFx: { x1: number; y1: number; x2: number; y2: number; life: number }[] = [];
+  private ctx!: CombatContext;
 
   private elapsed = 0;
   private spawnTimer = 0;
@@ -34,8 +39,9 @@ export class GameScene extends Phaser.Scene {
     this.player = { x: 0, y: 0, hp: PLAYER.maxHp };
     this.enemies = [];
     this.gems = [];
-    this.bullets = [];
-    this.weapon = new MagicBolt();
+    this.weapons = [createWeapon(STARTER_WEAPON)];
+    this.shards = [];
+    this.chainFx = [];
     this.elapsed = 0;
     this.spawnTimer = 0;
     this.level = 1;
@@ -44,6 +50,13 @@ export class GameScene extends Phaser.Scene {
     this.pendingLevelUps = 0;
     this.paused = false;
     this.ended = false;
+
+    const scene = this;
+    this.ctx = {
+      get player() { return scene.player; },
+      get enemies() { return scene.enemies; },
+      hit: (e, dmg, w) => this.hitWithEffects(e, dmg, w),
+    };
 
     this.g = this.add.graphics();
     this.cameras.main.centerOn(0, 0);
@@ -68,7 +81,7 @@ export class GameScene extends Phaser.Scene {
       level: this.level,
       xp: this.xp,
       xpToNext: XP.toNext(this.level),
-      weapons: [{ name: this.weapon.name, level: this.weapon.level }],
+      weapons: this.weapons.map((w) => ({ name: w.spec.name, level: w.level })),
     });
   }
 
@@ -83,35 +96,30 @@ export class GameScene extends Phaser.Scene {
 
     this.spawn(dt);
 
-    // 敵の移動と接触ダメージ
+    // 敵の移動・状態異常・接触ダメージ
     const touch = (PLAYER.radius + ENEMY.radius) ** 2;
     for (const e of this.enemies) {
       const dx = p.x - e.x;
       const dy = p.y - e.y;
       const d = Math.hypot(dx, dy) || 1;
-      e.x += (dx / d) * e.speed * dt;
-      e.y += (dy / d) * e.speed * dt;
+      const speed = e.slowTimer > 0 ? e.speed * EFFECTS.slowFactor : e.speed;
+      e.x += (dx / d) * speed * dt;
+      e.y += (dy / d) * speed * dt;
       e.hitFlash = Math.max(0, e.hitFlash - dt);
+      e.slowTimer = Math.max(0, e.slowTimer - dt);
+      if (e.burnTimer > 0) {
+        e.burnTimer -= dt;
+        this.damageEnemy(e, e.burnDps * dt, false);
+      }
       if (dx * dx + dy * dy < touch) p.hp -= ENEMY.contactDps * dt;
     }
     this.separateEnemies();
 
-    // 武器と弾
-    this.weapon.update(dt, p, this.enemies, this.bullets);
-    for (const b of this.bullets) {
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      b.life -= dt;
-      for (const e of this.enemies) {
-        if (e.dead || b.hit.has(e) || b.pierceLeft < 0) continue;
-        if ((e.x - b.x) ** 2 + (e.y - b.y) ** 2 < (ENEMY.radius + b.radius) ** 2) {
-          b.hit.add(e);
-          b.pierceLeft -= 1;
-          this.damageEnemy(e, b.damage);
-        }
-      }
-    }
-    this.bullets = this.bullets.filter((b) => b.life > 0 && b.pierceLeft >= 0);
+    // 武器
+    for (const w of this.weapons) w.update(dt, this.ctx);
+    this.shards = stepBullets(this.shards, dt, this.ctx, null, (e, dmg) => this.damageEnemy(e, dmg));
+    for (const c of this.chainFx) c.life -= dt;
+    this.chainFx = this.chainFx.filter((c) => c.life > 0);
     this.enemies = this.enemies.filter((e) => !e.dead);
 
     this.collectGems(dt);
@@ -142,6 +150,9 @@ export class GameScene extends Phaser.Scene {
         hp, maxHp: hp, speed,
         hitFlash: 0,
         dead: false,
+        slowTimer: 0,
+        burnTimer: 0,
+        burnDps: 0,
       });
     }
   }
@@ -176,14 +187,53 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private damageEnemy(e: Enemy, dmg: number): void {
-    e.hp -= dmg;
-    e.hitFlash = 0.08;
-    if (e.hp <= 0 && !e.dead) {
-      e.dead = true;
-      this.kills += 1;
-      this.gems.push({ x: e.x, y: e.y, value: XP.gemValue, magnet: false });
+  // 武器による命中。onHit 効果を適用する。
+  private hitWithEffects(e: Enemy, dmg: number, w: Weapon): void {
+    const fx = w.spec.onHit;
+    if (fx.includes("slow")) e.slowTimer = EFFECTS.slowSeconds;
+    if (fx.includes("burn")) {
+      e.burnTimer = EFFECTS.burnSeconds;
+      e.burnDps = Math.max(e.burnDps, dmg * EFFECTS.burnDpsRatio);
     }
+    if (fx.includes("knockback")) {
+      const dx = e.x - this.player.x;
+      const dy = e.y - this.player.y;
+      const d = Math.hypot(dx, dy) || 1;
+      e.x += (dx / d) * EFFECTS.knockback;
+      e.y += (dy / d) * EFFECTS.knockback;
+    }
+    const killed = this.damageEnemy(e, dmg);
+
+    if (fx.includes("chain")) {
+      // 近くの別の敵1体に連鎖（連鎖先ではさらに連鎖しない）
+      const next = nearestEnemies(e, this.enemies, 2, EFFECTS.chainRange).find((o) => o !== e);
+      if (next) {
+        this.chainFx.push({ x1: e.x, y1: e.y, x2: next.x, y2: next.y, life: 0.12 });
+        this.damageEnemy(next, dmg * EFFECTS.chainRatio);
+      }
+    }
+    if (fx.includes("split") && killed) {
+      for (let i = 0; i < EFFECTS.splitCount; i++) {
+        const a = Math.random() * Math.PI * 2;
+        this.shards.push({
+          x: e.x, y: e.y, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300,
+          damage: dmg * EFFECTS.splitRatio, pierceLeft: 0, life: 0.6, radius: 3,
+          color: w.color, hit: new Set([e]),
+        });
+      }
+    }
+  }
+
+  // 戻り値：この一撃で倒したかどうか
+  private damageEnemy(e: Enemy, dmg: number, flash = true): boolean {
+    if (e.dead) return false;
+    e.hp -= dmg;
+    if (flash) e.hitFlash = 0.08;
+    if (e.hp > 0) return false;
+    e.dead = true;
+    this.kills += 1;
+    this.gems.push({ x: e.x, y: e.y, value: XP.gemValue, magnet: false });
+    return true;
   }
 
   private collectGems(dt: number): void {
@@ -219,13 +269,35 @@ export class GameScene extends Phaser.Scene {
     this.paused = true;
     clearKeys();
     while (this.pendingLevelUps > 0) {
-      const word = await askWord();
       this.pendingLevelUps -= 1;
-      // フェーズ1：言葉はまだ武器にならない。固定武器を強化するだけ。
-      console.log("[levelup] word:", word);
-      this.weapon.level += 1;
+      if (this.weapons.length < WEAPON_SLOTS) {
+        await this.addWeaponFromWord();
+      } else {
+        const candidates = this.weapons.filter((w) => !w.maxed);
+        if (candidates.length === 0) continue; // 全武器が最大レベル
+        const i = await askUpgrade(candidates.map((w) => ({ name: w.spec.name, level: w.level })));
+        candidates[i].level += 1;
+      }
     }
     this.paused = false;
+  }
+
+  private async addWeaponFromWord(): Promise<void> {
+    const word = await askWord();
+    const spec = await generateWeapon(word);
+    console.log("[weapon]", word, spec);
+
+    // 同じ武器（同じキー）を既に持っていれば、その武器の強化にする
+    const owned = this.weapons.find(
+      (w) => w.spec.key === spec.key || normalizeForCache(w.spec.name) === normalizeForCache(spec.name),
+    );
+    if (owned) {
+      if (!owned.maxed) owned.level += 1;
+      showWeaponToast(owned.spec, `強化 Lv${owned.level}`);
+      return;
+    }
+    this.weapons.push(createWeapon(spec));
+    showWeaponToast(spec, "新しい武器");
   }
 
   private finish(cleared: boolean): void {
@@ -255,12 +327,20 @@ export class GameScene extends Phaser.Scene {
     for (const gem of this.gems) g.fillRect(gem.x - 3, gem.y - 3, 6, 6);
 
     for (const e of this.enemies) {
-      g.fillStyle(e.hitFlash > 0 ? 0xffffff : 0xb84a4a, 1);
+      const color = e.hitFlash > 0 ? 0xffffff : e.burnTimer > 0 ? 0xd8722e : e.slowTimer > 0 ? 0x6a7fc8 : 0xb84a4a;
+      g.fillStyle(color, 1);
       g.fillCircle(e.x, e.y, ENEMY.radius);
     }
 
-    g.fillStyle(0xffe066, 1);
-    for (const b of this.bullets) g.fillCircle(b.x, b.y, b.radius);
+    for (const w of this.weapons) w.draw(g, this.player);
+    for (const s of this.shards) {
+      g.fillStyle(s.color, 1);
+      g.fillCircle(s.x, s.y, s.radius);
+    }
+    for (const c of this.chainFx) {
+      g.lineStyle(2, 0xfff05a, 1);
+      g.lineBetween(c.x1, c.y1, c.x2, c.y2);
+    }
 
     g.fillStyle(0x6fd06f, 1);
     g.fillCircle(this.player.x, this.player.y, PLAYER.radius);

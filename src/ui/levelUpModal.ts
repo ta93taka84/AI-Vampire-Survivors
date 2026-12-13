@@ -43,3 +43,32 @@ export function askWord(): Promise<string> {
     input.focus();
   });
 }
+
+// 武器枠が埋まっているときの強化先選択。選ばれた添字を返す。数字キー 1〜6 でも選べる。
+export function askUpgrade(weapons: { name: string; level: number }[]): Promise<number> {
+  const modal = $("upgrade");
+  const list = $("upgrade-list");
+
+  return new Promise((resolve) => {
+    const choose = (i: number) => {
+      window.removeEventListener("keydown", onKey);
+      modal.classList.add("hidden");
+      resolve(i);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const n = Number(e.key);
+      if (Number.isInteger(n) && n >= 1 && n <= weapons.length) choose(n - 1);
+    };
+
+    list.replaceChildren(
+      ...weapons.map((w, i) => {
+        const b = document.createElement("button");
+        b.textContent = `${i + 1}. ${w.name}  Lv${w.level} → Lv${w.level + 1}`;
+        b.addEventListener("click", () => choose(i));
+        return b;
+      }),
+    );
+    window.addEventListener("keydown", onKey);
+    modal.classList.remove("hidden");
+  });
+}
