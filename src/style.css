@@ -1,0 +1,54 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #111318;
+  color: #eee;
+  font-family: "Noto Sans JP", system-ui, sans-serif;
+}
+#game { position: fixed; inset: 0; }
+
+#hud {
+  position: fixed; top: 12px; left: 12px; right: 12px;
+  pointer-events: none;
+  font-size: 14px;
+  text-shadow: 0 1px 2px #000;
+}
+.hud-row { display: flex; gap: 20px; align-items: center; }
+.hp { position: relative; width: 200px; height: 18px; background: #400; border: 1px solid #000; }
+#hp-bar { height: 100%; background: #d33; }
+#hp-text { position: absolute; inset: 0; text-align: center; line-height: 18px; font-size: 12px; }
+#time { font-size: 20px; font-weight: 700; }
+.xp { margin-top: 6px; height: 6px; background: #223; }
+#xp-bar { height: 100%; background: #4af; }
+#weapons { list-style: none; margin: 8px 0 0; padding: 0; }
+#weapons li { margin: 2px 0; }
+
+.modal {
+  position: fixed; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+}
+.hidden { display: none; }
+.panel {
+  width: min(440px, calc(100% - 32px));
+  padding: 24px;
+  background: #1d2130;
+  border: 1px solid #445;
+  border-radius: 8px;
+  text-align: center;
+}
+.panel h2 { margin: 0 0 8px; }
+.panel input {
+  width: 100%; padding: 10px; font-size: 18px;
+  font-family: inherit; color: #fff; background: #0e1018;
+  border: 1px solid #556; border-radius: 4px;
+}
+.meter { margin: 6px 0 14px; text-align: right; font-size: 12px; color: #aab; }
+.meter.over { color: #f66; }
+.panel button {
+  padding: 8px 20px; font-size: 16px; font-family: inherit;
+  color: #fff; background: #3a6ee8; border: 0; border-radius: 4px; cursor: pointer;
+}
+.panel button:disabled { background: #444; cursor: default; }
