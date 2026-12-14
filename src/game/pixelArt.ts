@@ -83,9 +83,13 @@ export function poly(c: Ctx, pts: readonly (readonly [number, number])[], color:
 }
 
 // 1ドット単位の四角（目や小物などをくっきり置く）
+// 縮めて描くときも、実際のマス目にぴったり合わせる（半端な位置だと形が崩れたり消えたりする）
 export function px(c: Ctx, x: number, y: number, w: number, h: number, color: string): void {
+  const k = c.getTransform().a;
+  const snap = (v: number) => Math.round(v * k) / k;
+  const size = (v: number) => Math.max(1, Math.round(v * k)) / k;
   c.fillStyle = use(color);
-  c.fillRect(Math.round(x), Math.round(y), w, h);
+  c.fillRect(snap(x), snap(y), size(w), size(h));
 }
 
 // 太さのある線（骨や杖など）
@@ -150,16 +154,22 @@ export function finalizePixels(data: Uint8ClampedArray, w: number, h: number, pa
 
 // 部品を1つずつ描いて主線を付け、本体に重ねる。
 // 重なった部品どうしの境目にも主線が入るので、頭と体などがはっきり分かれて見える
+// 絵は 64×64 の座標で描き、実際のマス目（例：32×32）に縮めてからドット絵にする。
+// 主線の太さは、指定がなければ 64 マスで 2 ドット相当（32 マスなら 1 ドット）
+export const DESIGN_SIZE = 64;
+
 export function part(main: Ctx, draw: (c: Ctx) => void, opts: FinalizeOptions = {}): void {
   const { width, height } = main.canvas;
+  const k = width / DESIGN_SIZE;
   const layer = document.createElement("canvas");
   layer.width = width;
   layer.height = height;
   const c = layer.getContext("2d")!;
+  c.scale(k, k);
   beginPaint();
   draw(c);
   const img = c.getImageData(0, 0, width, height);
-  finalizePixels(img.data, width, height, usedColors(), opts);
+  finalizePixels(img.data, width, height, usedColors(), { thickness: Math.max(1, Math.round(2 * k)), ...opts });
   c.putImageData(img, 0, 0);
   main.drawImage(layer, 0, 0);
 }

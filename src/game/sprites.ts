@@ -1,11 +1,11 @@
-// 主人公と敵のドット絵（64×64、2頭身、太い黒の主線）。部品ごとに図形で描いてドット絵に変換し、主線を付けて重ねる（pixelArt.ts）。
+// 主人公と敵のドット絵（32×32、2頭身、太い黒の主線）。部品ごとに図形で描いてドット絵に変換し、主線を付けて重ねる（pixelArt.ts）。
 // 絵はすべて右向き。左を向くときは左右反転して使う。
 // 歩き（羽ばたき・伸び縮み）は4コマ。主人公だけ、立ち止まったときの呼吸2コマもある。
 import type Phaser from "phaser";
 import { type Ctx, detail, ellipse, line, part, poly, px, type Ramp, shadedEllipse, shadedPoly } from "./pixelArt";
 
-export const SPRITE_SIZE = 64;
-export const SPRITE_SCALE = 1; // 64×64 をそのままの大きさで表示する
+export const SPRITE_SIZE = 32; // マス目。絵は 64×64 の座標で描き、32×32 に縮めてドット絵にする
+export const SPRITE_SCALE = 2; // 画面上では 64×64 の大きさで表示する
 
 export const PLAYER_SPRITE = "mage";
 // 出現時刻（分）ごとの敵の種類。添字 = 分（4分以降は最後のまま）
@@ -45,7 +45,7 @@ const WHITE = "#ffffff";
 // 歩きのコマごとの足の出し方と上下の揺れ
 function walkPose(i: number): { legA: number; legB: number; bob: number } {
   const legA = [2, 0, -2, 0][i % 4];
-  return { legA, legB: -legA, bob: [0, -1, 0, -1][i % 4] };
+  return { legA, legB: -legA, bob: [0, -2, 0, -2][i % 4] }; // 32マスに縮めたとき1マスになるよう2の倍数
 }
 
 // 2頭身の大きな目（黒目に白いハイライト）
@@ -59,7 +59,7 @@ function eyes(c: Ctx, x1: number, x2: number, y: number, h = 5, w = 3, color = D
 function mage(c: Ctx, anim: AnimName, i: number): void {
   const walk = anim === "walk";
   const { legA, legB, bob: wbob } = walk ? walkPose(i) : { legA: 0, legB: 0, bob: 0 };
-  const bob = walk ? wbob : i % 2; // 立ち止まり中は息をするように上下
+  const bob = walk ? wbob : (i % 2) * 2; // 立ち止まり中は息をするように上下
   // 足
   part(c, (p) => shadedEllipse(p, 27 + legA, 57, 4, 3, R.boot, 1));
   part(c, (p) => shadedEllipse(p, 37 + legB, 57, 4, 3, R.boot, 1));
@@ -84,9 +84,9 @@ function mage(c: Ctx, anim: AnimName, i: number): void {
   // 顔
   part(c, (p) => shadedEllipse(p, 35, 29 + bob, 10, 8, R.skin, 2));
   detail(c, (p) => {
-    eyes(p, 32, 39, 25 + bob, 6, 3);
-    px(p, 31, 32 + bob, 2, 1, "#f0a0a0");
-    px(p, 43, 32 + bob, 2, 1, "#f0a0a0");
+    eyes(p, 30, 36, 26 + bob, 6, 3);
+    px(p, 28, 32 + bob, 2, 2, "#f0a0a0");
+    px(p, 40, 32 + bob, 2, 2, "#f0a0a0");
   });
 }
 
@@ -107,7 +107,7 @@ function slime(c: Ctx, i: number): void {
     ellipse(p, 24, cy - ry * 0.4, rx * 0.2, ry * 0.15, R.slime[3]);
     px(p, 21, cy + ry * 0.5, 2, 2, R.slime[2]);
     px(p, 40, cy + ry * 0.65, 2, 2, R.slime[2]);
-    const ey = cy - 2;
+    const ey = Math.round((cy - 2) / 2) * 2; // 目の位置はマス目にそろえる
     eyes(p, 32, 41, ey - 1, 8, 4);
     px(p, 37, ey + 8, 3, 1, DARK);
   });
@@ -115,7 +115,7 @@ function slime(c: Ctx, i: number): void {
 
 function bat(c: Ctx, i: number): void {
   const h = [12, 3, -8, 3][i % 4]; // 羽の先の高さ
-  const by = [0, 1, 3, 1][i % 4]; // 羽ばたきに合わせて体も上下
+  const by = [0, 2, 4, 2][i % 4]; // 羽ばたきに合わせて体も上下
   const wing = (dir: 1 | -1) => part(c, (p) => {
     const x = (v: number) => 32 + dir * v;
     shadedPoly(p, [

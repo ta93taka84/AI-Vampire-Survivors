@@ -8,7 +8,7 @@ import {
 import type { Enemy } from "./types";
 
 // 絵の足元（下端から2ドット上）を当たり判定の円の下端あたりに合わせる
-const HALF = (SPRITE_SIZE * SPRITE_SCALE) / 2 - 2 * SPRITE_SCALE;
+const HALF = (SPRITE_SIZE * SPRITE_SCALE) / 2 - 2 * SPRITE_SCALE; // 足元は絵の下端から2マス上
 const BURN_TINT = 0xffa070;
 const SLOW_TINT = 0x9ab8ff;
 
