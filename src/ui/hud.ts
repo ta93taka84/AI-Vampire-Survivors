@@ -1,4 +1,5 @@
 import { USED_STATS } from "../weapons/balance";
+import type { LevelStats } from "../weapons/runtime";
 import type { WeaponSpec } from "../weapons/schema";
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -88,4 +89,34 @@ export function showWeaponToast(spec: WeaponSpec, label: string): void {
   el.classList.remove("hidden");
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => el.classList.add("hidden"), 4000);
+}
+
+function showToast(titleText: string, lines: string[]): void {
+  const el = $("toast");
+  const title = document.createElement("div");
+  title.className = "title";
+  title.textContent = titleText;
+  const rows = lines.map((t) => {
+    const d = document.createElement("div");
+    d.className = "meta";
+    d.textContent = t;
+    return d;
+  });
+  el.replaceChildren(title, ...rows);
+  el.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => el.classList.add("hidden"), 4000);
+}
+
+// 強化したとき、変わった数値を「前→後」で表示する
+export function showUpgradeToast(name: string, fromLevel: number, before: LevelStats, after: LevelStats): void {
+  const changes: string[] = [];
+  if (after.damage !== before.damage) changes.push(`威力 ${before.damage.toFixed(1)}→${after.damage.toFixed(1)}`);
+  if (after.cooldown !== before.cooldown) changes.push(`間隔 ${before.cooldown.toFixed(2)}秒→${after.cooldown.toFixed(2)}秒`);
+  if (after.count !== before.count) changes.push(`数 ${before.count}→${after.count}`);
+  showToast(`強化 Lv${fromLevel}→Lv${fromLevel + 1}：${name}`, [changes.join(" ／ ")]);
+}
+
+export function showMaxLevelToast(name: string): void {
+  showToast(`最大レベル：${name}`, ["これ以上は強化できません"]);
 }

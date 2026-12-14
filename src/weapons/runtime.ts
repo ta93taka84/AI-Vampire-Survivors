@@ -21,6 +21,12 @@ export const ELEMENT_COLOR: Record<Element, number> = {
 
 const MAX_LEVEL = 8;
 
+export interface LevelStats {
+  damage: number;
+  cooldown: number;
+  count: number;
+}
+
 export abstract class Weapon {
   level = 1;
   protected timer = 0;
@@ -29,9 +35,18 @@ export abstract class Weapon {
   get maxed() { return this.level >= MAX_LEVEL; }
   get color() { return ELEMENT_COLOR[this.spec.element]; }
   // レベルによる強化（予算制の外側。成長はレベルで表現する）
-  get damage() { return this.spec.damage * (1 + 0.2 * (this.level - 1)); }
-  get cooldown() { return this.spec.cooldown * Math.pow(0.92, this.level - 1); }
-  get count() { return this.spec.count + Math.floor((this.level - 1) / 3); }
+  get damage() { return this.levelStats(this.level).damage; }
+  get cooldown() { return this.levelStats(this.level).cooldown; }
+  get count() { return this.levelStats(this.level).count; }
+
+  // レベルで変わる数値（強化前後の比較表示にも使う）
+  levelStats(level: number): LevelStats {
+    return {
+      damage: this.spec.damage * (1 + 0.2 * (level - 1)),
+      cooldown: this.spec.cooldown * Math.pow(0.92, level - 1),
+      count: this.spec.count + Math.floor((level - 1) / 3),
+    };
+  }
 
   abstract update(dt: number, ctx: CombatContext): void;
   abstract draw(g: Phaser.GameObjects.Graphics, player: Vec): void;

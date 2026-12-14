@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { EFFECTS, ENEMY, PLAYER, RUN_SECONDS, SPAWN, VIEW, WEAPON_SLOTS, XP } from "../config";
-import { showResult, showWeaponToast, updateHud } from "../ui/hud";
+import { showMaxLevelToast, showResult, showUpgradeToast, showWeaponToast, updateHud } from "../ui/hud";
 import { askLevelUp, askUpgrade } from "../ui/levelUpModal";
 import { uiPause } from "../ui/pause";
 import { generateWeapon, STARTER_WEAPON } from "../weapons/generator";
@@ -301,8 +301,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   private upgradeWeapon(w: Weapon): void {
+    if (w.maxed) {
+      showMaxLevelToast(w.spec.name);
+      return;
+    }
+    const before = w.levelStats(w.level);
     w.level += 1;
-    showWeaponToast(w.spec, `強化 Lv${w.level}`);
+    showUpgradeToast(w.spec.name, w.level - 1, before, w.levelStats(w.level));
   }
 
   private addGeneratedWeapon(result: GenerateResult): void {
@@ -314,8 +319,7 @@ export class GameScene extends Phaser.Scene {
       (w) => w.spec.key === spec.key || normalizeForCache(w.spec.name) === normalizeForCache(spec.name),
     );
     if (owned) {
-      if (!owned.maxed) owned.level += 1;
-      showWeaponToast(owned.spec, `強化 Lv${owned.level}`);
+      this.upgradeWeapon(owned);
       return;
     }
     this.weapons.push(createWeapon(spec));
