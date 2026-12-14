@@ -148,3 +148,9 @@ html, body { overscroll-behavior: none; }
 .awaken-note { color: #aab; font-size: 12px; }
 @keyframes awaken-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .awaken-name { animation: none; } }
+
+/* 画面の端を少し暗くして、中央（主人公の周り）に目が行くようにする */
+#vignette {
+  position: fixed; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(10,8,4,0.55) 100%);
+}

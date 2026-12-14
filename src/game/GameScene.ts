@@ -6,6 +6,7 @@ import { applyAwakening, generateAwakening } from "../weapons/awaken";
 import { askLevelUp, askUpgrade } from "../ui/levelUpModal";
 import { uiPause } from "../ui/pause";
 import { DamageNumbers } from "./damageNumbers";
+import { Stage } from "./stage";
 import { gameSpeed } from "./speed";
 import { generateWeapon, STARTER_WEAPON } from "../weapons/generator";
 import type { GenerateResult } from "../weapons/generator";
@@ -34,6 +35,7 @@ export class GameScene extends Phaser.Scene {
   private chainFx: { x1: number; y1: number; x2: number; y2: number; life: number }[] = [];
   private ctx!: CombatContext;
   private damageNumbers!: DamageNumbers;
+  private stage!: Stage;
   private stats = new Map<object, { damage: number; kills: number }>(); // 武器ごとの与ダメージ・撃破数
 
   private elapsed = 0;
@@ -74,6 +76,7 @@ export class GameScene extends Phaser.Scene {
       hit: (e, dmg, w) => this.hitWithEffects(e, dmg, w),
     };
 
+    this.stage = new Stage(this);
     this.g = this.add.graphics();
     this.cameras.main.centerOn(0, 0);
   }
@@ -395,19 +398,10 @@ export class GameScene extends Phaser.Scene {
     const cam = this.cameras.main;
     g.clear();
 
-    // 背景グリッド（移動していることが分かるように）
-    const step = 64;
-    const left = cam.worldView.x;
-    const top = cam.worldView.y;
-    g.lineStyle(1, 0x2a2f3d, 1);
-    const w = cam.worldView.width;
-    const h = cam.worldView.height;
-    for (let x = Math.floor(left / step) * step; x < left + w; x += step) {
-      g.lineBetween(x, top, x, top + h);
-    }
-    for (let y = Math.floor(top / step) * step; y < top + h; y += step) {
-      g.lineBetween(left, y, left + w, y);
-    }
+    // 背景（草原と石畳の道）。centerOn 直後は worldView が未更新なので、ズームから見える範囲を計算する
+    const vw = cam.width / cam.zoom;
+    const vh = cam.height / cam.zoom;
+    this.stage.update(this.player.x - vw / 2, this.player.y - vh / 2, vw, vh);
 
     g.fillStyle(0x44ddff, 1);
     for (const gem of this.gems) g.fillRect(gem.x - 3, gem.y - 3, 6, 6);
