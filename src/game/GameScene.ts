@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import { EFFECTS, ENEMY, PLAYER, RUN_SECONDS, SPAWN, VIEW, WEAPON_SLOTS, XP } from "../config";
 import { showResult, showWeaponToast, updateHud } from "../ui/hud";
-import { askUpgrade, askWordAndGenerate } from "../ui/levelUpModal";
+import { askLevelUp, askUpgrade } from "../ui/levelUpModal";
 import { uiPause } from "../ui/pause";
 import { generateWeapon, STARTER_WEAPON } from "../weapons/generator";
 import type { GenerateResult } from "../weapons/generator";
@@ -280,22 +280,32 @@ export class GameScene extends Phaser.Scene {
     clearKeys();
     while (this.pendingLevelUps > 0) {
       this.pendingLevelUps -= 1;
+      const candidates = this.weapons.filter((w) => !w.maxed);
+      const upgrades = candidates.map((w) => ({ name: w.spec.name, level: w.level }));
+
       if (this.weapons.length < WEAPON_SLOTS) {
-        await this.addWeaponFromWord();
+        // 枠が空いていれば、新しい武器を作るか既存の武器を強化するかを選べる
+        const choice = await askLevelUp(
+          async (word, signal) => generateWeapon(word, await getGeneratorDeps(), { signal }),
+          upgrades,
+        );
+        if (choice.kind === "new") this.addGeneratedWeapon(choice.result);
+        else this.upgradeWeapon(candidates[choice.index]);
       } else {
-        const candidates = this.weapons.filter((w) => !w.maxed);
         if (candidates.length === 0) continue; // 全武器が最大レベル
-        const i = await askUpgrade(candidates.map((w) => ({ name: w.spec.name, level: w.level })));
-        candidates[i].level += 1;
+        const i = await askUpgrade(upgrades);
+        this.upgradeWeapon(candidates[i]);
       }
     }
     this.paused = false;
   }
 
-  private async addWeaponFromWord(): Promise<void> {
-    const result = await askWordAndGenerate(async (word, signal) =>
-      generateWeapon(word, await getGeneratorDeps(), { signal }),
-    );
+  private upgradeWeapon(w: Weapon): void {
+    w.level += 1;
+    showWeaponToast(w.spec, `強化 Lv${w.level}`);
+  }
+
+  private addGeneratedWeapon(result: GenerateResult): void {
     const { spec } = result;
     console.log("[weapon]", result);
 
