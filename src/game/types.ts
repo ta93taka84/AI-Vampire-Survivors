@@ -12,6 +12,7 @@ export interface Enemy extends Vec {
   slowTimer: number; // 鈍足の残り秒数
   burnTimer: number; // 燃焼の残り秒数
   burnDps: number;
+  burnSource?: object; // 燃焼を付けた武器（成績の集計用）
 }
 
 export interface Gem extends Vec {
@@ -28,4 +29,5 @@ export interface Bullet extends Vec {
   radius: number;
   color: number;
   hit: Set<Enemy>; // 同じ敵に複数回当たらないように
+  source?: object; // 破片を生んだ武器（成績の集計用）
 }

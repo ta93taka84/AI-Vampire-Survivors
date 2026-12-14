@@ -95,6 +95,12 @@ html, body {
 #bias-table tr.mismatch td { color: #ffb366; }
 #log-open { right: 104px; }
 #speed-toggle { right: 186px; }
+#result-weapons { width: 100%; margin: 4px 0 16px; border-collapse: collapse; font-size: 13px; text-align: left; }
+#result-weapons th, #result-weapons td { padding: 4px 6px; border-bottom: 1px solid #334; white-space: nowrap; }
+#result-weapons td:first-child { white-space: normal; }
+#result-weapons td.num { text-align: right; font-variant-numeric: tabular-nums; }
+#result-weapons .rank-4 { color: #d2a8ff; }
+#result-weapons .rank-5 { color: #ffd36b; }
 #speed-toggle.active { color: #1a1d26; background: #ffd36b; border-color: #ffd36b; font-weight: 700; }
 #log-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 #log-table th, #log-table td { padding: 4px 6px; border-bottom: 1px solid #334; text-align: left; white-space: nowrap; }

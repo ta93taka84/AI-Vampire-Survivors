@@ -44,9 +44,35 @@ export function updateHud(s: HudState): void {
   }
 }
 
-export function showResult(cleared: boolean, detail: string, onRetry: () => void): void {
+export interface WeaponStat {
+  name: string;
+  rank: number;
+  level: number;
+  damage: number;
+  kills: number;
+}
+
+export function showResult(cleared: boolean, detail: string, weapons: WeaponStat[], onRetry: () => void): void {
   $("result-title").textContent = cleared ? "クリア！" : "ゲームオーバー";
   $("result-detail").textContent = detail;
+  // 武器ごとの成績（与ダメージの多い順）
+  const rows = [...weapons].sort((a, b) => b.damage - a.damage).map((w) => {
+    const tr = document.createElement("tr");
+    const td = (text: string, cls = "") => {
+      const c = document.createElement("td");
+      c.textContent = text;
+      if (cls) c.className = cls;
+      return c;
+    };
+    tr.append(
+      td(`${w.name} Lv${w.level}`),
+      td(rankStars(w.rank), `rank-${w.rank}`),
+      td(Math.round(w.damage).toLocaleString("ja-JP"), "num"),
+      td(String(w.kills), "num"),
+    );
+    return tr;
+  });
+  $("result-weapons").querySelector("tbody")!.replaceChildren(...rows);
   const modal = $("result");
   modal.classList.remove("hidden");
 

@@ -1,6 +1,7 @@
 import type Phaser from "phaser";
 import { ENEMY } from "../config";
 import type { Bullet, Enemy, Vec } from "../game/types";
+import { powerOf, rankOf } from "./balance";
 import type { Element, WeaponSpec } from "./schema";
 
 // 武器がゲームに触れるための窓口
@@ -38,8 +39,11 @@ export abstract class Weapon {
   level = 1;
   awakened = false;
   protected timer = 0;
+  readonly rank: number; // 作られたときの強さのランク（★1〜★5）。覚醒しても変えない
   // 覚醒で名前・効果・数値が差し替わるため書き換え可能
-  constructor(public spec: WeaponSpec) {}
+  constructor(public spec: WeaponSpec) {
+    this.rank = rankOf(powerOf(spec));
+  }
 
   get maxed() { return this.level >= MAX_LEVEL; }
   get color() {
@@ -134,7 +138,7 @@ class ProjectileWeapon extends Weapon {
 // 弾の移動と当たり判定。weapon が null の弾（split の破片）は追加効果なしでダメージだけ与える。
 export function stepBullets(
   bullets: Bullet[], dt: number, ctx: CombatContext, weapon: Weapon | null,
-  onPlainHit?: (e: Enemy, dmg: number) => void,
+  onPlainHit?: (e: Enemy, dmg: number, b: Bullet) => void,
 ): Bullet[] {
   for (const b of bullets) {
     b.x += b.vx * dt;
@@ -147,7 +151,7 @@ export function stepBullets(
         b.hit.add(e);
         b.pierceLeft -= 1;
         if (weapon) ctx.hit(e, b.damage, weapon);
-        else onPlainHit?.(e, b.damage);
+        else onPlainHit?.(e, b.damage, b);
       }
     }
   }

@@ -12,8 +12,8 @@ export const PLAYER = {
 
 export const ENEMY = {
   radius: 11,
-  baseHp: 10,
-  hpPerMinute: 8, // 1分ごとに加算される HP
+  baseHp: 25, // 弱すぎると★1でも一撃で倒せて、武器の強さの差が出ない
+  hpPerMinute: 15, // 1分ごとに加算される HP
   baseSpeed: 60,
   speedPerMinute: 8,
   contactDps: 8, // 接触中に1体あたり毎秒受けるダメージ

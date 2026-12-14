@@ -5,13 +5,14 @@ import { showAwakening } from "../ui/awakenModal";
 import { applyAwakening, generateAwakening } from "../weapons/awaken";
 import { askLevelUp, askUpgrade } from "../ui/levelUpModal";
 import { uiPause } from "../ui/pause";
+import { DamageNumbers } from "./damageNumbers";
 import { gameSpeed } from "./speed";
 import { generateWeapon, STARTER_WEAPON } from "../weapons/generator";
 import type { GenerateResult } from "../weapons/generator";
 import { getGeneratorDeps } from "../weapons/deps";
 import { normalizeForCache } from "../weapons/mock";
-import { createWeapon, nearestEnemies, stepBullets } from "../weapons/runtime";
-import type { CombatContext, LevelStats, Weapon } from "../weapons/runtime";
+import { createWeapon, nearestEnemies, stepBullets, Weapon } from "../weapons/runtime";
+import type { CombatContext, LevelStats } from "../weapons/runtime";
 import { clearKeys, moveVector } from "./keyboard";
 import type { Bullet, Enemy, Gem } from "./types";
 
@@ -32,6 +33,8 @@ export class GameScene extends Phaser.Scene {
   private shards: Bullet[] = []; // split で飛び散る破片
   private chainFx: { x1: number; y1: number; x2: number; y2: number; life: number }[] = [];
   private ctx!: CombatContext;
+  private damageNumbers!: DamageNumbers;
+  private stats = new Map<object, { damage: number; kills: number }>(); // 武器ごとの与ダメージ・撃破数
 
   private elapsed = 0;
   private spawnTimer = 0;
@@ -61,6 +64,8 @@ export class GameScene extends Phaser.Scene {
     this.pendingLevelUps = 0;
     this.paused = false;
     this.ended = false;
+    this.damageNumbers = new DamageNumbers(this);
+    this.stats = new Map();
 
     const scene = this;
     this.ctx = {
@@ -127,7 +132,7 @@ export class GameScene extends Phaser.Scene {
       e.slowTimer = Math.max(0, e.slowTimer - dt);
       if (e.burnTimer > 0) {
         e.burnTimer -= dt;
-        this.damageEnemy(e, e.burnDps * dt, false);
+        this.damageEnemy(e, e.burnDps * dt, false, e.burnSource);
       }
       if (dx * dx + dy * dy < touch) p.hp -= ENEMY.contactDps * dt;
     }
@@ -135,7 +140,8 @@ export class GameScene extends Phaser.Scene {
 
     // 武器
     for (const w of this.weapons) w.update(dt, this.ctx);
-    this.shards = stepBullets(this.shards, dt, this.ctx, null, (e, dmg) => this.damageEnemy(e, dmg));
+    this.shards = stepBullets(this.shards, dt, this.ctx, null, (e, dmg, b) => this.damageEnemy(e, dmg, true, b.source));
+    this.damageNumbers.update(dt);
     for (const c of this.chainFx) c.life -= dt;
     this.chainFx = this.chainFx.filter((c) => c.life > 0);
     this.enemies = this.enemies.filter((e) => !e.dead);
@@ -212,6 +218,7 @@ export class GameScene extends Phaser.Scene {
     if (fx.includes("burn")) {
       e.burnTimer = EFFECTS.burnSeconds;
       e.burnDps = Math.max(e.burnDps, dmg * EFFECTS.burnDpsRatio);
+      e.burnSource = w;
     }
     if (fx.includes("knockback")) {
       const dx = e.x - this.player.x;
@@ -220,14 +227,14 @@ export class GameScene extends Phaser.Scene {
       e.x += (dx / d) * EFFECTS.knockback;
       e.y += (dy / d) * EFFECTS.knockback;
     }
-    const killed = this.damageEnemy(e, dmg);
+    const killed = this.damageEnemy(e, dmg, true, w);
 
     if (fx.includes("chain")) {
       // 近くの別の敵1体に連鎖（連鎖先ではさらに連鎖しない）
       const next = nearestEnemies(e, this.enemies, 2, EFFECTS.chainRange).find((o) => o !== e);
       if (next) {
         this.chainFx.push({ x1: e.x, y1: e.y, x2: next.x, y2: next.y, life: 0.12 });
-        this.damageEnemy(next, dmg * EFFECTS.chainRatio);
+        this.damageEnemy(next, dmg * EFFECTS.chainRatio, true, w);
       }
     }
     if (fx.includes("split") && killed) {
@@ -236,22 +243,35 @@ export class GameScene extends Phaser.Scene {
         this.shards.push({
           x: e.x, y: e.y, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300,
           damage: dmg * EFFECTS.splitRatio, pierceLeft: 0, life: 0.6, radius: 3,
-          color: w.color, hit: new Set([e]),
+          color: w.color, hit: new Set([e]), source: w,
         });
       }
     }
   }
 
-  // 戻り値：この一撃で倒したかどうか
-  private damageEnemy(e: Enemy, dmg: number, flash = true): boolean {
+  // 戻り値：この一撃で倒したかどうか。flash=false（燃焼の継続ダメージ）は数字を出さない
+  private damageEnemy(e: Enemy, dmg: number, flash = true, source?: object): boolean {
     if (e.dead) return false;
+    const dealt = Math.min(dmg, e.hp); // 倒しきった分を超える「やりすぎ」は成績に数えない
     e.hp -= dmg;
-    if (flash) e.hitFlash = 0.08;
+    const st = source ? this.statOf(source) : null;
+    if (st) st.damage += dealt;
+    if (flash) {
+      e.hitFlash = 0.08;
+      this.damageNumbers.add(e.x, e.y, dmg, source instanceof Weapon ? source.rank : 3);
+    }
     if (e.hp > 0) return false;
     e.dead = true;
     this.kills += 1;
+    if (st) st.kills += 1;
     this.gems.push({ x: e.x, y: e.y, value: XP.gemValue, magnet: false });
     return true;
+  }
+
+  private statOf(source: object) {
+    let st = this.stats.get(source);
+    if (!st) this.stats.set(source, (st = { damage: 0, kills: 0 }));
+    return st;
   }
 
   private collectGems(dt: number): void {
@@ -363,7 +383,11 @@ export class GameScene extends Phaser.Scene {
   private finish(cleared: boolean): void {
     this.ended = true;
     const detail = `Lv ${this.level} ／ 撃破 ${this.kills} ／ 生存 ${Math.floor(this.elapsed)} 秒`;
-    showResult(cleared, detail, () => this.scene.restart());
+    const weaponStats = this.weapons.map((w) => ({
+      name: `${w.awakened ? "★" : ""}${w.spec.name}`, rank: w.rank, level: w.level,
+      damage: this.stats.get(w)?.damage ?? 0, kills: this.stats.get(w)?.kills ?? 0,
+    }));
+    showResult(cleared, detail, weaponStats, () => this.scene.restart());
   }
 
   private draw(): void {
