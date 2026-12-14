@@ -1,12 +1,13 @@
 import Phaser from "phaser";
 import { EFFECTS, ENEMY, PLAYER, RUN_SECONDS, SPAWN, VIEW, WEAPON_SLOTS, XP } from "../config";
-import { ON_HIT_LABEL, showMaxLevelToast, showResult, showUpgradeToast, showWeaponToast, updateHud } from "../ui/hud";
+import { ON_HIT_LABEL, showAreaName, showMaxLevelToast, showResult, showUpgradeToast, showWeaponToast, updateHud } from "../ui/hud";
 import { showAwakening } from "../ui/awakenModal";
 import { applyAwakening, generateAwakening } from "../weapons/awaken";
 import { askLevelUp, askUpgrade } from "../ui/levelUpModal";
 import { uiPause } from "../ui/pause";
 import { DamageNumbers } from "./damageNumbers";
 import { Stage } from "./stage";
+import type { Biome } from "./stageLayout";
 import { gameSpeed } from "./speed";
 import { generateWeapon, STARTER_WEAPON } from "../weapons/generator";
 import type { GenerateResult } from "../weapons/generator";
@@ -401,7 +402,8 @@ export class GameScene extends Phaser.Scene {
     // 背景（草原と石畳の道）。centerOn 直後は worldView が未更新なので、ズームから見える範囲を計算する
     const vw = cam.width / cam.zoom;
     const vh = cam.height / cam.zoom;
-    this.stage.update(this.player.x - vw / 2, this.player.y - vh / 2, vw, vh);
+    const area = this.stage.update(this.player.x - vw / 2, this.player.y - vh / 2, vw, vh, this.player);
+    if (area) showAreaName(AREA_NAME[area]);
 
     g.fillStyle(0x44ddff, 1);
     for (const gem of this.gems) g.fillRect(gem.x - 3, gem.y - 3, 6, 6);
@@ -426,6 +428,12 @@ export class GameScene extends Phaser.Scene {
     g.fillCircle(this.player.x, this.player.y, PLAYER.radius);
   }
 }
+
+const AREA_NAME: Record<Biome, string> = {
+  meadow: "はじまりの草原",
+  forest: "静かな森",
+  ruins: "古の遺跡",
+};
 
 const FALLBACK_LABEL: Record<NonNullable<GenerateResult["reason"]>, string> = {
   timeout: "時間切れ",

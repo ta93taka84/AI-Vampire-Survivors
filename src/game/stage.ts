@@ -1,147 +1,64 @@
-// ステージ（背景）。草原のタイルを下地に、区画ごとに自動生成した道と置物を重ねる。
-// 画像ファイルは使わず、キャンバスに描いてテクスチャにする。置物は見た目だけで当たり判定はない。
-// 開始地点から離れるほど 草原 → 森 → 遺跡 と景色が変わる。
+// ステージ（背景）。区画ごとに、地面・道・置物を1枚のキャンバスに描いて並べる。
+// 画像ファイルは使わない。置物は見た目だけで当たり判定はない。
+// 開始地点から離れるほど 草原 → 森 → 遺跡 と地面と置物が変わる。
 import Phaser from "phaser";
-import { biomeWeights, CHUNK, chunkLayout, chunkOf, hash, seeded } from "./stageLayout";
+import { groundTiles } from "./stageGround";
+import { BIOME_RANGE, biomeWeights, type Biome, CHUNK, chunkLayout, chunkOf, hash, seeded } from "./stageLayout";
 import { drawProp, drawRoads } from "./stageProps";
 
-const GRASS_KEY = "stage-grass";
-const GRASS_SIZE = 512; // 小さいと繰り返しの模様が目立つ
 // 木の葉などが区画の外へはみ出しても切れないよう、区画の絵は周りに余白を持たせる
 const PAD = 72;
-const MAX_CHUNKS = 48; // これを超えたら遠い区画の絵から捨てる
+const MAX_CHUNKS = 32; // これを超えたら遠い区画の絵から捨てる（1枚あたり約1.7MB）
+// 地域名を切り替える割合。境目で行き来しても名前が何度も出ないよう、少し余裕を持たせる
+const AREA_SWITCH = 0.6;
 
-// 地域ごとの地面の色合い（草原の絵に掛ける色）
-const GROUND_TINT = { meadow: [255, 255, 255], forest: [170, 195, 165], ruins: [205, 195, 170] } as const;
+const smoothStops = 8;
+// 区画の絵の端は拡大縮小で半透明になり、背景色が細い線として透ける。地面だけ少し外まで描いて隣と重ねる
+const BLEED = 2;
+const LAYER = CHUNK + BLEED * 2;
 
-// タイルの継ぎ目で模様が切れないよう、端をまたぐものは反対側にも描く
-function wrapped(size: number, x: number, y: number, r: number, draw: (x: number, y: number) => void): void {
-  for (const dx of [-size, 0, size]) {
-    for (const dy of [-size, 0, size]) {
-      const px = x + dx;
-      const py = y + dy;
-      if (px + r < 0 || px - r > size || py + r < 0 || py - r > size) continue;
-      draw(px, py);
-    }
+// 開始地点を中心に、距離 from → to で 0 → 1 になる半透明の円を作る（地域の混ざり具合）
+function ringMask(c: CanvasRenderingContext2D, from: number, to: number): CanvasGradient {
+  const g = c.createRadialGradient(0, 0, 0, 0, 0, to);
+  g.addColorStop(0, "rgba(0,0,0,0)");
+  for (let i = 0; i <= smoothStops; i++) {
+    const t = i / smoothStops;
+    const d = from + (to - from) * t;
+    g.addColorStop(d / to, `rgba(0,0,0,${t * t * (3 - 2 * t)})`);
   }
-}
-
-function makeGrass(scene: Phaser.Scene): void {
-  if (scene.textures.exists(GRASS_KEY)) return;
-  const tex = scene.textures.createCanvas(GRASS_KEY, GRASS_SIZE, GRASS_SIZE)!;
-  const c = tex.getContext();
-  const rnd = seeded(7);
-  const S = GRASS_SIZE;
-
-  c.fillStyle = "#3d5a2e";
-  c.fillRect(0, 0, S, S);
-
-  // 濃淡のまだら
-  for (let i = 0; i < 60; i++) {
-    const x = rnd() * S, y = rnd() * S, r = 40 + rnd() * 60;
-    const light = rnd() < 0.5;
-    wrapped(S, x, y, r, (px, py) => {
-      const g = c.createRadialGradient(px, py, 0, px, py, r);
-      g.addColorStop(0, light ? "rgba(110,140,70,0.14)" : "rgba(30,50,25,0.14)");
-      g.addColorStop(1, "rgba(0,0,0,0)");
-      c.fillStyle = g;
-      c.fillRect(px - r, py - r, r * 2, r * 2);
-    });
-  }
-
-  // 土の露出
-  for (let i = 0; i < 4; i++) {
-    const x = rnd() * S, y = rnd() * S, r = 14 + rnd() * 14;
-    wrapped(S, x, y, r, (px, py) => {
-      const g = c.createRadialGradient(px, py, 0, px, py, r);
-      g.addColorStop(0, "rgba(92,72,48,0.35)");
-      g.addColorStop(1, "rgba(92,72,48,0)");
-      c.fillStyle = g;
-      c.fillRect(px - r, py - r, r * 2, r * 2);
-    });
-  }
-
-  // 草の葉
-  for (let i = 0; i < 900; i++) {
-    const x = rnd() * S, y = rnd() * S, len = 3 + rnd() * 4;
-    const tone = rnd();
-    const color = tone < 0.4 ? "#557a3a" : tone < 0.8 ? "#4a6b33" : "#6f8f45";
-    const lean = (rnd() - 0.5) * 3;
-    wrapped(S, x, y, len, (px, py) => {
-      c.strokeStyle = color;
-      c.lineWidth = 1;
-      c.beginPath();
-      c.moveTo(px, py);
-      c.lineTo(px + lean, py - len);
-      c.stroke();
-    });
-  }
-
-  // 小石
-  for (let i = 0; i < 30; i++) {
-    const x = rnd() * S, y = rnd() * S, r = 1.5 + rnd() * 2;
-    wrapped(S, x, y, r, (px, py) => {
-      c.fillStyle = "#6e6a5e";
-      c.beginPath();
-      c.ellipse(px, py, r * 1.3, r, 0, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = "#8d887a";
-      c.fillRect(px - r * 0.6, py - r * 0.6, 1, 1);
-    });
-  }
-
-  // 小さな花（白・黄・薄紫）
-  const flowers = ["#e8e2c8", "#e0c45a", "#b9a3d6"];
-  for (let i = 0; i < 40; i++) {
-    const x = rnd() * S, y = rnd() * S;
-    const color = flowers[Math.floor(rnd() * flowers.length)];
-    wrapped(S, x, y, 2, (px, py) => {
-      c.fillStyle = color;
-      c.fillRect(px - 1, py, 1, 1);
-      c.fillRect(px + 1, py, 1, 1);
-      c.fillRect(px, py - 1, 1, 1);
-      c.fillRect(px, py + 1, 1, 1);
-      c.fillStyle = "#f3e27a";
-      c.fillRect(px, py, 1, 1);
-    });
-  }
-  tex.refresh();
+  return g;
 }
 
 interface ChunkView { key: string; image: Phaser.GameObjects.Image; cx: number; cy: number }
 
 export class Stage {
-  private grass: Phaser.GameObjects.TileSprite;
   private chunks = new Map<string, ChunkView>();
+  private layer = document.createElement("canvas"); // 地域の地面を混ぜるための作業用
+  private area: Biome | null = null;
 
   constructor(private scene: Phaser.Scene) {
-    makeGrass(scene);
-    this.grass = scene.add.tileSprite(0, 0, 1, 1, GRASS_KEY).setOrigin(0, 0).setDepth(-10);
+    this.layer.width = this.layer.height = LAYER;
     // 前回のプレイで作った区画の絵が残っていれば消す（シーンの作り直しで画像だけ消えるため）
     for (const key of scene.textures.getTextureKeys()) if (key.startsWith("chunk:")) scene.textures.remove(key);
   }
 
-  // 見えている範囲（ワールド座標）に合わせて、下地と区画の絵を用意する
-  update(left: number, top: number, width: number, height: number): void {
-    const x = Math.floor(left) - 1;
-    const y = Math.floor(top) - 1;
-    const w = Math.ceil(width) + 2;
-    const h = Math.ceil(height) + 2;
-    this.grass.setPosition(x, y).setSize(w, h);
-    this.grass.setTilePosition(x, y);
-
-    const cxMid = left + width / 2, cyMid = top + height / 2;
-    const bw = biomeWeights(cxMid, cyMid);
-    const tint = [0, 1, 2].map((i) =>
-      Math.round(GROUND_TINT.meadow[i] * bw.meadow + GROUND_TINT.forest[i] * bw.forest + GROUND_TINT.ruins[i] * bw.ruins));
-    this.grass.setTint((tint[0] << 16) | (tint[1] << 8) | tint[2]);
-
+  // 見えている範囲（ワールド座標）に区画の絵を用意する。
+  // 地域が切り替わったら、その地域を返す（地域名の表示用）。最初の呼び出しでは開始地点の地域を返す
+  update(left: number, top: number, width: number, height: number, player: { x: number; y: number }): Biome | null {
     const a = chunkOf(left - PAD, top - PAD);
     const b = chunkOf(left + width + PAD, top + height + PAD);
     for (let cy = a.cy; cy <= b.cy; cy++) {
       for (let cx = a.cx; cx <= b.cx; cx++) this.ensure(cx, cy);
     }
-    this.evict(chunkOf(cxMid, cyMid));
+    this.evict(chunkOf(left + width / 2, top + height / 2));
+
+    const w = biomeWeights(player.x, player.y);
+    const next = (Object.keys(w) as Biome[]).find((k) => w[k] >= AREA_SWITCH);
+    if (next && next !== this.area) {
+      this.area = next;
+      return next;
+    }
+    return null;
   }
 
   private ensure(cx: number, cy: number): void {
@@ -151,14 +68,54 @@ export class Stage {
     const tex = this.scene.textures.createCanvas(key, CHUNK + PAD * 2, CHUNK + PAD * 2)!;
     const c = tex.getContext();
     c.translate(PAD, PAD);
+    this.drawGround(c, layout.origin);
     drawRoads(c, layout.roads, seeded(hash(cx, cy, 33)));
     for (const p of layout.props) drawProp(c, p);
     tex.refresh();
     const image = this.scene.add.image(layout.origin.x - PAD, layout.origin.y - PAD, key)
       .setOrigin(0, 0)
       // 下の区画ほど手前に描く（下の区画の木が上の区画へはみ出しても自然に重なる）
-      .setDepth(-9 + cy * 1e-4);
+      .setDepth(-9 + cy * 1e-4 + cx * 1e-7);
     this.chunks.set(key, { key, image, cx, cy });
+  }
+
+  // 地面：草原の上に、森・遺跡の地面を開始地点からの距離に応じた濃さで重ねる。
+  // 模様も混ざり具合もワールド座標で決めるので、区画の境目に継ぎ目が出ない
+  private drawGround(c: CanvasRenderingContext2D, origin: { x: number; y: number }): void {
+    const tiles = groundTiles();
+    const fill = (ctx: CanvasRenderingContext2D, tile: HTMLCanvasElement) => {
+      ctx.save();
+      ctx.translate(-origin.x, -origin.y);
+      ctx.fillStyle = ctx.createPattern(tile, "repeat")!;
+      ctx.fillRect(origin.x - BLEED, origin.y - BLEED, LAYER, LAYER);
+      ctx.restore();
+    };
+    fill(c, tiles.meadow);
+
+    // 区画の中で開始地点に一番近い所と遠い所の距離
+    const nx = Math.max(origin.x, Math.min(0, origin.x + CHUNK));
+    const ny = Math.max(origin.y, Math.min(0, origin.y + CHUNK));
+    const near = Math.hypot(nx, ny);
+    const far = Math.max(...[[0, 0], [CHUNK, 0], [0, CHUNK], [CHUNK, CHUNK]].map(([dx, dy]) => Math.hypot(origin.x + dx, origin.y + dy)));
+
+    const lc = this.layer.getContext("2d")!;
+    for (const biome of ["forest", "ruins"] as const) {
+      const { from, to } = BIOME_RANGE[biome];
+      if (far <= from) continue; // この区画にはまだ混ざらない
+      if (near >= to) { fill(c, tiles[biome]); continue; } // 区画全体がこの地域
+      // 作業用キャンバスは区画の左上から BLEED だけ外側を原点にする
+      lc.setTransform(1, 0, 0, 1, BLEED, BLEED);
+      lc.globalCompositeOperation = "source-over";
+      lc.clearRect(-BLEED, -BLEED, LAYER, LAYER);
+      fill(lc, tiles[biome]);
+      lc.globalCompositeOperation = "destination-in";
+      lc.save();
+      lc.translate(-origin.x, -origin.y);
+      lc.fillStyle = ringMask(lc, from, to);
+      lc.fillRect(origin.x - BLEED, origin.y - BLEED, LAYER, LAYER);
+      lc.restore();
+      c.drawImage(this.layer, -BLEED, -BLEED);
+    }
   }
 
   private evict(center: { cx: number; cy: number }): void {

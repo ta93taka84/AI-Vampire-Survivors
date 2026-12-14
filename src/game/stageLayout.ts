@@ -7,34 +7,47 @@ export const ROAD_WIDTH = 56;
 
 // 地域の切り替わり（開始地点からの距離）。間はなめらかに混ぜる
 export const BIOME_RANGE = {
-  forest: { from: 900, to: 1900 }, // 草原 → 森
-  ruins: { from: 2300, to: 3500 }, // 森 → 遺跡
+  // 5分のプレイで歩いて届く距離にする（速さ180/秒なので、まっすぐ歩けば森まで約4秒、遺跡まで約8秒）
+  forest: { from: 600, to: 900 }, // 草原 → 森
+  ruins: { from: 1400, to: 1700 }, // 森 → 遺跡
 };
 
 export type Biome = "meadow" | "forest" | "ruins";
 
 export type PropType =
   | "tree" | "pine" | "bush" | "rock" | "stump" | "mushroom" | "flowers" | "pond"
-  | "pillar" | "wall" | "grave" | "signpost" | "cart" | "campfire" | "fence" | "well" | "deadtree";
+  | "pillar" | "wall" | "grave" | "signpost" | "cart" | "campfire" | "fence" | "well" | "deadtree"
+  | "flagstones" | "ruin";
 
 // 置物の大きさ（配置時に重ならないための半径）
 export const PROP_RADIUS: Record<PropType, number> = {
   tree: 34, pine: 28, bush: 16, rock: 14, stump: 12, mushroom: 10, flowers: 22, pond: 40,
   pillar: 16, wall: 40, grave: 12, signpost: 12, cart: 30, campfire: 16, fence: 36, well: 22, deadtree: 26,
+  flagstones: 44, ruin: 96,
 };
+
+// 地面に貼りつく平たい置物。立っている物より先に描く
+export const FLAT_PROPS: ReadonlySet<PropType> = new Set<PropType>(["flagstones", "ruin", "pond", "flowers"]);
+
+// 木どうしは少し重ねて、森が密集して見えるようにする
+const TREES: ReadonlySet<PropType> = new Set<PropType>(["tree", "pine"]);
+export function minGap(a: PropType, b: PropType): number {
+  const sum = PROP_RADIUS[a] + PROP_RADIUS[b];
+  return TREES.has(a) && TREES.has(b) ? sum * 0.6 : sum + 6;
+}
 
 // 地域ごとの出やすさ（数字が大きいほど出やすい）
 const BIOME_PROPS: Record<Biome, Partial<Record<PropType, number>>> = {
   meadow: { flowers: 5, bush: 4, rock: 3, tree: 2, fence: 1.5, signpost: 0.8, well: 0.5, cart: 0.6, pond: 0.7, stump: 1 },
-  forest: { tree: 5, pine: 5, bush: 3, stump: 2, mushroom: 2.5, rock: 1.5, pond: 0.4, flowers: 0.6 },
-  ruins: { pillar: 3, wall: 2.5, grave: 3, rock: 2.5, deadtree: 2, bush: 1, stump: 1, campfire: 0.4 },
+  forest: { tree: 8, pine: 8, bush: 3, stump: 2, mushroom: 2.5, rock: 1, pond: 0.3 },
+  ruins: { pillar: 3, wall: 2.5, grave: 3, flagstones: 3, rock: 2, deadtree: 2, stump: 0.6, campfire: 0.4 },
 };
 
 // 区画1つに置く数の範囲
 const PROP_COUNT: Record<Biome, [number, number]> = {
   meadow: [4, 7],
-  forest: [9, 14],
-  ruins: [5, 8],
+  forest: [20, 28],
+  ruins: [8, 12],
 };
 
 export interface Point { x: number; y: number }
@@ -127,34 +140,47 @@ export function chunkLayout(cx: number, cy: number): ChunkLayout {
   // 置物
   const w = biomeWeights(origin.x + half, origin.y + half);
   const props: Prop[] = [];
-  const occupied: { x: number; y: number; r: number }[] = [];
+  const occupied: { x: number; y: number; type: PropType }[] = [];
+  const roadSamples = roads.flatMap((s) => sampleRoad(s, 16));
+  const place = (type: PropType, x: number, y: number) => {
+    props.push({ type, x, y, flip: rnd() < 0.5, variant: Math.floor(rnd() * 3) });
+    occupied.push({ x, y, type });
+  };
+  const fits = (type: PropType, x: number, y: number) => {
+    const r = PROP_RADIUS[type];
+    return roadSamples.every((p) => Math.hypot(p.x - x, p.y - y) > ROAD_WIDTH / 2 + r + 4)
+      && occupied.every((o) => Math.hypot(o.x - x, o.y - y) > minGap(o.type, type));
+  };
+  // 区画の外にはみ出すと隣の区画の絵で切れるので、半径ぶん内側に置く
+  const randomSpot = (r: number) => ({ x: r + rnd() * (CHUNK - r * 2), y: r + rnd() * (CHUNK - r * 2) });
 
   // 行き止まりには焚き火の跡か道しるべを置く
   if (roads.length === 1) {
     const type: PropType = rnd() < 0.5 ? "campfire" : "signpost";
     props.push({ type, x: hub.x, y: hub.y, flip: rnd() < 0.5, variant: 0 });
-    occupied.push({ x: hub.x, y: hub.y, r: PROP_RADIUS[type] });
+    occupied.push({ x: hub.x, y: hub.y, type });
   }
 
-  const roadSamples = roads.flatMap((s) => sampleRoad(s, 16));
+  // 遺跡では、ときどき建物の跡（石床と崩れた壁と柱）を置く
+  if (rnd() < w.ruins * 0.55) {
+    for (let t = 0; t < 10; t++) {
+      const { x, y } = randomSpot(PROP_RADIUS.ruin);
+      if (fits("ruin", x, y)) { place("ruin", x, y); break; }
+    }
+  }
+
   const pool = mixPool(w);
   const [lo, hi] = mixCount(w);
   const want = lo + Math.floor(rnd() * (hi - lo + 1));
-  for (let i = 0, tries = 0; i < want && tries < want * 12; tries++) {
+  for (let i = 0, tries = 0; i < want && tries < want * 15; tries++) {
     const type = pick(pool, rnd());
-    const r = PROP_RADIUS[type];
-    // 区画の外にはみ出すと隣の区画の絵で切れるので、半径ぶん内側に置く
-    const x = r + rnd() * (CHUNK - r * 2);
-    const y = r + rnd() * (CHUNK - r * 2);
-    const clearOfRoad = roadSamples.every((p) => Math.hypot(p.x - x, p.y - y) > ROAD_WIDTH / 2 + r + 4);
-    const clearOfProps = occupied.every((o) => Math.hypot(o.x - x, o.y - y) > o.r + r + 6);
-    if (!clearOfRoad || !clearOfProps) continue;
-    props.push({ type, x, y, flip: rnd() < 0.5, variant: Math.floor(rnd() * 3) });
-    occupied.push({ x, y, r });
+    const { x, y } = randomSpot(PROP_RADIUS[type]);
+    if (!fits(type, x, y)) continue;
+    place(type, x, y);
     i++;
   }
-  // 奥（上）にあるものから描くと、手前のものが重なって自然に見える
-  props.sort((a, b) => a.y - b.y);
+  // 平たい物を先に、立っている物は奥（上）から描くと、手前のものが重なって自然に見える
+  props.sort((a, b) => Number(FLAT_PROPS.has(b.type)) - Number(FLAT_PROPS.has(a.type)) || a.y - b.y);
   return { cx, cy, origin, roads, props };
 }
 

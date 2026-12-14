@@ -361,6 +361,73 @@ function well(c: Ctx, x: number, y: number): void {
   c.fill();
 }
 
+
+// 割れた敷石を並べる。missing の割合で抜け（割れて無くなった石）を作る
+function pavement(c: Ctx, x: number, y: number, w: number, h: number, seed: number, missing: number): void {
+  let st = seed | 1;
+  const r = () => ((st = (st * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const size = 18;
+  for (let gy = 0; gy * size < h; gy++) {
+    for (let gx = 0; gx * size < w; gx++) {
+      // 外側ほど抜けやすくして、端が崩れた感じを出す
+      const edge = Math.min(gx, gy, Math.floor(w / size) - 1 - gx, Math.floor(h / size) - 1 - gy);
+      if (r() < missing + (edge === 0 ? 0.3 : 0)) continue;
+      const sx = x - w / 2 + gx * size, sy = y - h / 2 + gy * size;
+      const shade = 118 + Math.floor(r() * 26);
+      c.fillStyle = `rgb(${shade},${shade - 4},${shade - 14})`;
+      c.fillRect(sx + 1, sy + 1, size - 2, size - 2);
+      c.fillStyle = "rgba(255,248,230,0.10)";
+      c.fillRect(sx + 1, sy + 1, size - 2, 2);
+      if (r() < 0.25) { // ひび
+        c.strokeStyle = "rgba(40,35,25,0.45)";
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(sx + 3 + r() * 6, sy + 2);
+        c.lineTo(sx + 6 + r() * 6, sy + size / 2);
+        c.lineTo(sx + 2 + r() * 10, sy + size - 2);
+        c.stroke();
+      }
+      if (r() < 0.12) blob(c, sx + size / 2, sy + size / 2, 2.5, "#6a8a45"); // 苔
+    }
+  }
+}
+
+function flagstones(c: Ctx, x: number, y: number, v: number): void {
+  pavement(c, x, y, [72, 90, 54][v], [54, 54, 72][v], (x * 31 + y * 17) | 0, 0.25);
+}
+
+// 建物の跡：石床の上に、崩れた壁と角の柱
+function ruin(c: Ctx, x: number, y: number, v: number): void {
+  const w = 152, h = 116;
+  pavement(c, x, y, w, h, (x * 13 + y * 29) | 0, 0.12);
+  const left = x - w / 2, top = y - h / 2;
+  // 奥の壁（崩れて高さがまちまち）
+  const heights = [[26, 30, 18, 10, 0, 14, 24, 28], [12, 22, 28, 30, 20, 0, 0, 16], [30, 26, 0, 0, 12, 20, 28, 30]][v];
+  const bw = w / heights.length;
+  for (let i = 0; i < heights.length; i++) {
+    for (let row = 0; row * 8 < heights[i]; row++) {
+      const shade = 140 + ((i * 7 + row * 13) % 4) * 8;
+      c.fillStyle = `rgb(${shade},${shade - 6},${shade - 18})`;
+      c.fillRect(left + i * bw + 1, top - row * 8 - 7, bw - 2, 7);
+    }
+  }
+  // 左右の壁（低い）
+  for (const sx of [left - 6, left + w - 2]) {
+    for (let i = 0; i < 5; i++) {
+      if ((i + v) % 4 === 3) continue; // 崩れた所
+      c.fillStyle = "#8c8678";
+      c.fillRect(sx, top + i * (h / 5), 8, h / 5 - 2);
+      c.fillStyle = "#a39d8d";
+      c.fillRect(sx, top + i * (h / 5), 8, 3);
+    }
+  }
+  pillar(c, left + 4, y + h / 2 + 2, (v + 1) % 3);
+  pillar(c, left + w - 4, y + h / 2 + 2, (v + 2) % 3);
+  // 崩れ落ちた石材
+  rock(c, x + 20, y + 14, 1);
+  rock(c, x - 34, y - 6, 0);
+}
+
 export function drawProp(c: Ctx, p: Prop): void {
   const { x, y, variant: v, flip } = p;
   const draw: Record<PropType, () => void> = {
@@ -381,6 +448,8 @@ export function drawProp(c: Ctx, p: Prop): void {
     campfire: () => campfire(c, x, y),
     fence: () => fence(c, x, y, v),
     well: () => well(c, x, y),
+    flagstones: () => flagstones(c, x, y, v),
+    ruin: () => ruin(c, x, y, v),
   };
   draw[p.type]();
 }

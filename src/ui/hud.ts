@@ -154,3 +154,16 @@ export function showUpgradeToast(name: string, fromLevel: number, before: LevelS
 export function showMaxLevelToast(name: string): void {
   showToast(`最大レベル：${name}`, ["これ以上は強化できません"]);
 }
+
+// 地域に入ったときに、画面中央に地域名を少しの間出す
+let areaTimer: ReturnType<typeof setTimeout> | undefined;
+export function showAreaName(name: string): void {
+  const el = document.getElementById("area-name");
+  if (!el) return;
+  el.textContent = name;
+  el.classList.remove("show");
+  void el.offsetWidth; // 連続で出したときもアニメーションを最初からやり直す
+  el.classList.add("show");
+  clearTimeout(areaTimer);
+  areaTimer = setTimeout(() => el.classList.remove("show"), 2200);
+}
