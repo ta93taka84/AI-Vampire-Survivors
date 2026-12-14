@@ -19,7 +19,14 @@ export const ELEMENT_COLOR: Record<Element, number> = {
   none: 0xffe066,
 };
 
-const MAX_LEVEL = 8;
+export const MAX_LEVEL = 8;
+const AWAKEN_GLOW = 0xffd36b;
+
+// 色を白に寄せて明るくする（覚醒時）
+function brighten(c: number, t: number): number {
+  const ch = (s: number) => Math.round(((c >> s) & 0xff) + (255 - ((c >> s) & 0xff)) * t);
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
 
 export interface LevelStats {
   damage: number;
@@ -29,11 +36,30 @@ export interface LevelStats {
 
 export abstract class Weapon {
   level = 1;
+  awakened = false;
   protected timer = 0;
-  constructor(readonly spec: WeaponSpec) {}
+  // 覚醒で名前・効果・数値が差し替わるため書き換え可能
+  constructor(public spec: WeaponSpec) {}
 
   get maxed() { return this.level >= MAX_LEVEL; }
-  get color() { return ELEMENT_COLOR[this.spec.element]; }
+  get color() {
+    const c = ELEMENT_COLOR[this.spec.element];
+    return this.awakened ? brighten(c, 0.35) : c;
+  }
+
+  awaken(spec: WeaponSpec): void {
+    this.spec = spec;
+    this.awakened = true;
+  }
+
+  // 覚醒した武器の光のにじみ
+  protected glow(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number): void {
+    if (!this.awakened) return;
+    g.fillStyle(AWAKEN_GLOW, 0.25);
+    g.fillCircle(x, y, r * 2.2);
+    g.fillStyle(AWAKEN_GLOW, 0.5);
+    g.fillCircle(x, y, r * 1.5);
+  }
   // レベルによる強化（予算制の外側。成長はレベルで表現する）
   get damage() { return this.levelStats(this.level).damage; }
   get cooldown() { return this.levelStats(this.level).cooldown; }
@@ -99,6 +125,7 @@ class ProjectileWeapon extends Weapon {
   }
 
   draw(g: Phaser.GameObjects.Graphics): void {
+    for (const b of this.bullets) this.glow(g, b.x, b.y, b.radius);
     g.fillStyle(this.color, 1);
     for (const b of this.bullets) g.fillCircle(b.x, b.y, b.radius);
   }
@@ -158,8 +185,10 @@ class OrbitWeapon extends Weapon {
   }
 
   draw(g: Phaser.GameObjects.Graphics, p: Vec): void {
+    const orbs = this.orbs(p);
+    for (const o of orbs) this.glow(g, o.x, o.y, this.orbSize);
     g.fillStyle(this.color, 1);
-    for (const o of this.orbs(p)) g.fillCircle(o.x, o.y, this.orbSize);
+    for (const o of orbs) g.fillCircle(o.x, o.y, this.orbSize);
   }
 }
 
@@ -178,6 +207,10 @@ class AuraWeapon extends Weapon {
   draw(g: Phaser.GameObjects.Graphics, p: Vec): void {
     g.fillStyle(this.color, this.flash > 0 ? 0.35 : 0.12);
     g.fillCircle(p.x, p.y, this.radius);
+    if (this.awakened) {
+      g.lineStyle(3, AWAKEN_GLOW, 0.7);
+      g.strokeCircle(p.x, p.y, this.radius);
+    }
   }
 }
 
@@ -205,6 +238,10 @@ class BeamWeapon extends Weapon {
 
   draw(g: Phaser.GameObjects.Graphics): void {
     for (const b of this.beams) {
+      if (this.awakened) {
+        g.lineStyle(this.width * 2.2, AWAKEN_GLOW, 0.3 * (b.life / 0.15));
+        g.lineBetween(b.x1, b.y1, b.x2, b.y2);
+      }
       g.lineStyle(this.width, this.color, b.life / 0.15);
       g.lineBetween(b.x1, b.y1, b.x2, b.y2);
     }
@@ -254,6 +291,10 @@ class AreaWeapon extends Weapon {
     for (const z of this.zones) {
       g.fillStyle(this.color, 0.25 * Math.min(1, z.life / 0.3));
       g.fillCircle(z.x, z.y, this.radius);
+      if (this.awakened) {
+        g.lineStyle(2, AWAKEN_GLOW, 0.6 * Math.min(1, z.life / 0.3));
+        g.strokeCircle(z.x, z.y, this.radius);
+      }
     }
   }
 }

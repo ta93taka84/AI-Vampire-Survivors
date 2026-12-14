@@ -42,7 +42,7 @@ export interface GenerateOptions {
 
 const recentCalls: number[] = [];
 
-function takeRateSlot(now: number): boolean {
+export function takeRateSlot(now: number): boolean {
   while (recentCalls.length && now - recentCalls[0] > LLM.rateLimit.windowMs) recentCalls.shift();
   if (recentCalls.length >= LLM.rateLimit.max) return false;
   recentCalls.push(now);

@@ -11,6 +11,9 @@ export interface WeaponStore {
   setInput(norm: string, spec: WeaponSpec): Promise<void>;
   getKey(key: string): Promise<WeaponSpec | null>;
   setKey(key: string, spec: WeaponSpec, meta: Record<string, unknown>): Promise<void>;
+  // 覚醒結果（未検証の生データを返す。検証は awaken.ts で行う）
+  getAwaken(id: string): Promise<unknown>;
+  setAwaken(id: string, data: Record<string, unknown>): Promise<void>;
 }
 
 export class MemoryStore implements WeaponStore {
@@ -20,6 +23,9 @@ export class MemoryStore implements WeaponStore {
   async setInput(norm: string, spec: WeaponSpec) { this.inputs.set(norm, spec); }
   async getKey(key: string) { return this.keys.get(key) ?? null; }
   async setKey(key: string, spec: WeaponSpec) { this.keys.set(key, spec); }
+  private awakens = new Map<string, Record<string, unknown>>();
+  async getAwaken(id: string) { return this.awakens.get(id) ?? null; }
+  async setAwaken(id: string, data: Record<string, unknown>) { this.awakens.set(id, data); }
 }
 
 const READ_TIMEOUT_MS = 3000;
@@ -30,17 +36,20 @@ export class DbStore implements WeaponStore {
   private mem = new MemoryStore();
   constructor(private db: Db) {}
 
-  private async read(path: string): Promise<WeaponSpec | null> {
+  private async readRaw(path: string): Promise<Record<string, unknown> | null> {
     try {
       const snap = await Promise.race([
         this.db.doc(path).get(),
         new Promise<null>((r) => setTimeout(() => r(null), READ_TIMEOUT_MS)),
       ]);
-      if (!snap || !snap.exists) return null;
-      return validateSpec(snap.data()?.spec);
+      return snap && snap.exists ? snap.data() ?? null : null;
     } catch {
       return null;
     }
+  }
+
+  private async read(path: string): Promise<WeaponSpec | null> {
+    return validateSpec((await this.readRaw(path))?.spec);
   }
 
   private write(path: string, data: Record<string, unknown>): void {
@@ -61,5 +70,13 @@ export class DbStore implements WeaponStore {
   async setKey(key: string, spec: WeaponSpec, meta: Record<string, unknown>) {
     await this.mem.setKey(key, spec);
     this.write(`weapons/${key}`, { spec: { ...spec }, ...meta });
+  }
+
+  async getAwaken(id: string) {
+    return (await this.mem.getAwaken(id)) ?? this.readRaw(`awakened/${id}`);
+  }
+  async setAwaken(id: string, data: Record<string, unknown>) {
+    await this.mem.setAwaken(id, data);
+    this.write(`awakened/${id}`, data);
   }
 }

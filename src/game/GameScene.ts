@@ -1,6 +1,8 @@
 import Phaser from "phaser";
 import { EFFECTS, ENEMY, PLAYER, RUN_SECONDS, SPAWN, VIEW, WEAPON_SLOTS, XP } from "../config";
-import { showMaxLevelToast, showResult, showUpgradeToast, showWeaponToast, updateHud } from "../ui/hud";
+import { ON_HIT_LABEL, showMaxLevelToast, showResult, showUpgradeToast, showWeaponToast, updateHud } from "../ui/hud";
+import { showAwakening } from "../ui/awakenModal";
+import { applyAwakening, generateAwakening } from "../weapons/awaken";
 import { askLevelUp, askUpgrade } from "../ui/levelUpModal";
 import { uiPause } from "../ui/pause";
 import { generateWeapon, STARTER_WEAPON } from "../weapons/generator";
@@ -8,7 +10,7 @@ import type { GenerateResult } from "../weapons/generator";
 import { getGeneratorDeps } from "../weapons/deps";
 import { normalizeForCache } from "../weapons/mock";
 import { createWeapon, nearestEnemies, stepBullets } from "../weapons/runtime";
-import type { CombatContext, Weapon } from "../weapons/runtime";
+import type { CombatContext, LevelStats, Weapon } from "../weapons/runtime";
 import { clearKeys, moveVector } from "./keyboard";
 import type { Bullet, Enemy, Gem } from "./types";
 
@@ -91,7 +93,7 @@ export class GameScene extends Phaser.Scene {
       level: this.level,
       xp: this.xp,
       xpToNext: XP.toNext(this.level),
-      weapons: this.weapons.map((w) => ({ name: w.spec.name, level: w.level })),
+      weapons: this.weapons.map((w) => ({ name: `${w.awakened ? "★" : ""}${w.spec.name}`, level: w.level })),
     });
   }
 
@@ -289,28 +291,54 @@ export class GameScene extends Phaser.Scene {
           async (word, signal) => generateWeapon(word, await getGeneratorDeps(), { signal }),
           upgrades,
         );
-        if (choice.kind === "new") this.addGeneratedWeapon(choice.result);
-        else this.upgradeWeapon(candidates[choice.index]);
+        if (choice.kind === "new") await this.addGeneratedWeapon(choice.result);
+        else await this.upgradeWeapon(candidates[choice.index]);
       } else {
         if (candidates.length === 0) continue; // 全武器が最大レベル
         const i = await askUpgrade(upgrades);
-        this.upgradeWeapon(candidates[i]);
+        await this.upgradeWeapon(candidates[i]);
       }
     }
     this.paused = false;
   }
 
-  private upgradeWeapon(w: Weapon): void {
+  private async upgradeWeapon(w: Weapon): Promise<void> {
     if (w.maxed) {
       showMaxLevelToast(w.spec.name);
       return;
     }
     const before = w.levelStats(w.level);
     w.level += 1;
-    showUpgradeToast(w.spec.name, w.level - 1, before, w.levelStats(w.level));
+    if (w.maxed) await this.awakenWeapon(w, before);
+    else showUpgradeToast(w.spec.name, w.level - 1, before, w.levelStats(w.level));
   }
 
-  private addGeneratedWeapon(result: GenerateResult): void {
+  // 最大レベルに達したら覚醒する。名前・説明・追加効果は Claude が決める。
+  private async awakenWeapon(w: Weapon, before: LevelStats): Promise<void> {
+    const oldName = w.spec.name;
+    const oldArea = w.spec.area;
+    this.cameras.main.flash(600, 255, 211, 107);
+    await showAwakening(oldName, async (signal) => {
+      const r = await generateAwakening(w.spec, await getGeneratorDeps(), signal);
+      console.log("[awaken]", r);
+      w.awaken(applyAwakening(w.spec, r.awakening));
+      const after = w.levelStats(w.level);
+      const changes = [
+        `威力 ${before.damage.toFixed(1)}→${after.damage.toFixed(1)}`,
+        `間隔 ${before.cooldown.toFixed(2)}秒→${after.cooldown.toFixed(2)}秒`,
+        ...(after.count !== before.count ? [`数 ${before.count}→${after.count}`] : []),
+        `範囲 ${oldArea.toFixed(2)}→${w.spec.area.toFixed(2)}`,
+        `新しい効果：${ON_HIT_LABEL[r.awakening.extraEffect]}`,
+      ];
+      const note =
+        r.source === "fallback" ? `（${FALLBACK_LABEL[r.reason ?? "error"]}のため、決まった形の名前で覚醒しました）`
+        : r.source === "mock" ? "（モック：Claude 未接続のため決まった形の名前です）"
+        : undefined;
+      return { name: w.spec.name, description: w.spec.description, changes, note };
+    });
+  }
+
+  private async addGeneratedWeapon(result: GenerateResult): Promise<void> {
     const { spec } = result;
     console.log("[weapon]", result);
 
@@ -319,7 +347,7 @@ export class GameScene extends Phaser.Scene {
       (w) => w.spec.key === spec.key || normalizeForCache(w.spec.name) === normalizeForCache(spec.name),
     );
     if (owned) {
-      this.upgradeWeapon(owned);
+      await this.upgradeWeapon(owned);
       return;
     }
     this.weapons.push(createWeapon(spec));

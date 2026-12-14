@@ -115,3 +115,15 @@ html, body { overscroll-behavior: none; }
 @media (pointer: coarse) {
   .modal { align-items: flex-start; padding-top: max(16px, env(safe-area-inset-top, 0px)); }
 }
+
+/* 覚醒画面 */
+.panel.awaken { border-color: #ffd36b; box-shadow: 0 0 40px rgba(255, 211, 107, 0.35); }
+.awaken-pre { color: #ffe3a3; }
+.panel.awaken h2 { color: #ffd36b; font-size: 32px; letter-spacing: 0.1em; }
+.awaken-from { margin: 4px 0 0; color: #aab; text-decoration: line-through; }
+.awaken-name { margin: 2px 0 10px; font-size: 26px; font-weight: 700; color: #fff3d0; animation: awaken-pop 0.5s ease-out; }
+.awaken-changes { list-style: none; padding: 0; margin: 12px 0; color: #e8e8f0; font-size: 14px; }
+.awaken-changes li { margin: 3px 0; }
+.awaken-note { color: #aab; font-size: 12px; }
+@keyframes awaken-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .awaken-name { animation: none; } }

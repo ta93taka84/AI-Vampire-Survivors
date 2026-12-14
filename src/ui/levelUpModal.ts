@@ -1,4 +1,5 @@
 import { INPUT_LIMIT } from "../config";
+import { MAX_LEVEL } from "../weapons/runtime";
 import { normalizeInput, weightedLength } from "./inputLimit";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -7,7 +8,8 @@ export type LevelUpChoice<R> = { kind: "new"; result: R } | { kind: "upgrade"; i
 
 function upgradeButton(w: { name: string; level: number }, i: number, onClick: () => void): HTMLButtonElement {
   const b = document.createElement("button");
-  b.textContent = `${i + 1}. ${w.name}  Lv${w.level} → Lv${w.level + 1}`;
+  const next = w.level + 1 >= MAX_LEVEL ? "★覚醒" : `Lv${w.level + 1}`;
+  b.textContent = `${i + 1}. ${w.name}  Lv${w.level} → ${next}`;
   b.addEventListener("click", onClick);
   return b;
 }
