@@ -73,7 +73,7 @@ export function balanceTo(spec: WeaponSpec, power: number): WeaponSpec {
 
 // Claude の武器の強さ = 言葉の分（素の強さを実データの幅から 0〜1 に引き伸ばす）と運の分（0〜1）の半々。
 // 運は武器が初めて作られたときだけ引き、結果は共有DBに保存されて以後固定される。
-export const RAW_POWER_RANGE = { low: 1.4, high: 1.9 }; // Claude の素の強さの実データの幅
+export const RAW_POWER_RANGE = { low: 1.3, high: 2.3 }; // Claude の素の強さの実データの幅（2026-12-14 日英テスト20件: 1.31〜2.27）
 export const WORD_WEIGHT = 0.5;
 export function rollPower(rawPower: number, luck: number): number {
   const { low, high } = RAW_POWER_RANGE;
