@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { EFFECTS, ENEMY, PLAYER, RUN_SECONDS, SPAWN, VIEW, WEAPON_SLOTS, XP } from "../config";
+import { BOSS_KNOCKBACK, BOSSES, EFFECTS, ENEMY, ENEMY_KINDS, PLAYER, RUN_SECONDS, SPAWN, VIEW, WEAPON_SLOTS, XP } from "../config";
 import { ON_HIT_LABEL, showAreaName, showMaxLevelToast, showResult, showUpgradeToast, showWeaponToast, updateHud } from "../ui/hud";
 import { showAwakening } from "../ui/awakenModal";
 import { applyAwakening, generateAwakening } from "../weapons/awaken";
@@ -7,7 +7,6 @@ import { askLevelUp, askUpgrade } from "../ui/levelUpModal";
 import { uiPause } from "../ui/pause";
 import { DamageNumbers } from "./damageNumbers";
 import { CharacterLayer } from "./characters";
-import { ENEMY_SPRITES } from "./sprites";
 import { Stage } from "./stage";
 import type { Biome } from "./stageLayout";
 import { gameSpeed } from "./speed";
@@ -46,6 +45,7 @@ export class GameScene extends Phaser.Scene {
 
   private elapsed = 0;
   private spawnTimer = 0;
+  private nextBoss = 0; // 次に出すボスの番号（BOSSES の添字）
   private level = 1;
   private xp = 0;
   private kills = 0;
@@ -66,6 +66,7 @@ export class GameScene extends Phaser.Scene {
     this.chainFx = [];
     this.elapsed = 0;
     this.spawnTimer = 0;
+    this.nextBoss = 0;
     this.level = 1;
     this.xp = 0;
     this.kills = 0;
@@ -121,6 +122,7 @@ export class GameScene extends Phaser.Scene {
       xp: this.xp,
       xpToNext: XP.toNext(this.level),
       weapons: this.weapons.map((w) => ({ name: `${w.awakened ? "★" : ""}${w.spec.name}`, level: w.level })),
+      boss: this.bossState(),
     });
   }
 
@@ -138,7 +140,6 @@ export class GameScene extends Phaser.Scene {
     this.spawn(dt);
 
     // 敵の移動・状態異常・接触ダメージ
-    const touch = (PLAYER.radius + ENEMY.radius) ** 2;
     for (const e of this.enemies) {
       const dx = p.x - e.x;
       const dy = p.y - e.y;
@@ -152,7 +153,7 @@ export class GameScene extends Phaser.Scene {
         e.burnTimer -= dt;
         this.damageEnemy(e, e.burnDps * dt, false, e.burnSource);
       }
-      if (dx * dx + dy * dy < touch) p.hp -= ENEMY.contactDps * dt;
+      if (dx * dx + dy * dy < (PLAYER.radius + e.radius) ** 2) p.hp -= e.contactDps * dt;
     }
     this.separateEnemies();
 
@@ -170,47 +171,72 @@ export class GameScene extends Phaser.Scene {
     else if (this.elapsed >= RUN_SECONDS) this.finish(true);
   }
 
+  // 画面上部の HP バーに出すボス（いちばん新しく出たもの）
+  private bossState(): { name: string; hp: number; maxHp: number } | null {
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (e.boss && !e.dead) return { name: e.boss, hp: e.hp, maxHp: e.maxHp };
+    }
+    return null;
+  }
+
   private spawn(dt: number): void {
+    const minutes = this.elapsed / 60;
+    const baseHp = ENEMY.baseHp + ENEMY.hpPerMinute * minutes + ENEMY.hpPerMinuteSq * minutes * minutes;
+    const baseSpeed = ENEMY.baseSpeed + ENEMY.speedPerMinute * minutes;
+    // 画面の対角線の半分より外側の円周上に湧かせる
+    const cam = this.cameras.main;
+    const r = Math.hypot(cam.worldView.width, cam.worldView.height) / 2 + 40;
+    const around = () => {
+      const a = Math.random() * Math.PI * 2;
+      return { x: this.player.x + Math.cos(a) * r, y: this.player.y + Math.sin(a) * r };
+    };
+
+    // ボス：決まった時刻に1体だけ
+    const boss = BOSSES[this.nextBoss];
+    if (boss && this.elapsed >= boss.at) {
+      this.nextBoss += 1;
+      this.enemies.push(this.makeEnemy(around(), boss.sprite, boss.size, boss.hp, baseSpeed * boss.speed, boss.xp, boss.contactDps, boss.name));
+      showAreaName(`${boss.name}が現れた`);
+    }
+
     const t = Math.min(1, this.elapsed / RUN_SECONDS);
     this.spawnTimer -= dt;
     if (this.spawnTimer > 0) return;
     this.spawnTimer = lerp(SPAWN.intervalStart, SPAWN.intervalEnd, t);
 
-    const minutes = this.elapsed / 60;
-    const hp = ENEMY.baseHp + ENEMY.hpPerMinute * minutes + ENEMY.hpPerMinuteSq * minutes * minutes;
-    const speed = ENEMY.baseSpeed + ENEMY.speedPerMinute * minutes;
     const batch = Math.round(lerp(SPAWN.batchStart, SPAWN.batchEnd, t));
-    // 画面の対角線の半分より外側の円周上に湧かせる
-    const cam = this.cameras.main;
-    const r = Math.hypot(cam.worldView.width, cam.worldView.height) / 2 + 40;
-
+    const k = ENEMY_KINDS[Math.min(ENEMY_KINDS.length - 1, Math.floor(minutes))];
     for (let i = 0; i < batch && this.enemies.length < ENEMY.maxAlive; i++) {
-      const a = Math.random() * Math.PI * 2;
-      this.enemies.push({
-        x: this.player.x + Math.cos(a) * r,
-        y: this.player.y + Math.sin(a) * r,
-        hp, maxHp: hp, speed,
-        hitFlash: 0,
-        dead: false,
-        slowTimer: 0,
-        burnTimer: 0,
-        burnDps: 0,
-        kind: Math.min(ENEMY_SPRITES.length - 1, Math.floor(minutes)),
-        phase: Math.random(),
-      });
+      this.enemies.push(this.makeEnemy(around(), k.sprite, k.size, baseHp * k.hp, baseSpeed * k.speed, k.xp, ENEMY.contactDps));
     }
+  }
+
+  private makeEnemy(at: { x: number; y: number }, sprite: string, size: number, hp: number, speed: number, xp: number, contactDps: number, boss?: string): Enemy {
+    return {
+      ...at,
+      hp, maxHp: hp, speed,
+      hitFlash: 0,
+      dead: false,
+      slowTimer: 0,
+      burnTimer: 0,
+      burnDps: 0,
+      sprite, size, radius: ENEMY.radius * size, xp, contactDps, boss,
+      phase: Math.random(),
+    };
   }
 
   // 敵同士が完全に重ならないよう軽く押し合う（近傍のみ・簡易）
   private separateEnemies(): void {
-    const min = ENEMY.radius * 2;
-    const cell = min;
+    const cell = ENEMY.radius * 2 * Math.max(...ENEMY_KINDS.map((k) => k.size));
     const grid = new Map<string, Enemy[]>();
     for (const e of this.enemies) {
+      if (e.boss) continue;
       const k = `${Math.floor(e.x / cell)},${Math.floor(e.y / cell)}`;
       (grid.get(k) ?? grid.set(k, []).get(k)!).push(e);
     }
     for (const e of this.enemies) {
+      if (e.boss) continue;
       const cx = Math.floor(e.x / cell);
       const cy = Math.floor(e.y / cell);
       for (let ox = -1; ox <= 1; ox++) {
@@ -220,12 +246,28 @@ export class GameScene extends Phaser.Scene {
             const dx = e.x - o.x;
             const dy = e.y - o.y;
             const d = Math.hypot(dx, dy);
+            const min = e.radius + o.radius;
             if (d > 0 && d < min) {
               const push = (min - d) * 0.25;
               e.x += (dx / d) * push;
               e.y += (dy / d) * push;
             }
           }
+        }
+      }
+    }
+    // ボスは周りの敵を押しのける（ボス自身は押されない）
+    for (const b of this.enemies) {
+      if (!b.boss) continue;
+      for (const e of this.enemies) {
+        if (e === b) continue;
+        const dx = e.x - b.x;
+        const dy = e.y - b.y;
+        const d = Math.hypot(dx, dy);
+        const min = e.radius + b.radius;
+        if (d > 0 && d < min) {
+          e.x += (dx / d) * (min - d) * 0.5;
+          e.y += (dy / d) * (min - d) * 0.5;
         }
       }
     }
@@ -244,8 +286,9 @@ export class GameScene extends Phaser.Scene {
       const dx = e.x - this.player.x;
       const dy = e.y - this.player.y;
       const d = Math.hypot(dx, dy) || 1;
-      e.x += (dx / d) * EFFECTS.knockback;
-      e.y += (dy / d) * EFFECTS.knockback;
+      const kb = EFFECTS.knockback * (e.boss ? BOSS_KNOCKBACK : 1);
+      e.x += (dx / d) * kb;
+      e.y += (dy / d) * kb;
     }
     const killed = this.damageEnemy(e, dmg, true, w);
 
@@ -284,7 +327,7 @@ export class GameScene extends Phaser.Scene {
     e.dead = true;
     this.kills += 1;
     if (st) st.kills += 1;
-    this.gems.push({ x: e.x, y: e.y, value: XP.gemValue, magnet: false });
+    this.gems.push({ x: e.x, y: e.y, value: e.xp * XP.gemValue, magnet: false });
     return true;
   }
 
@@ -422,7 +465,13 @@ export class GameScene extends Phaser.Scene {
     if (area) showAreaName(AREA_NAME[area]);
 
     g.fillStyle(0x44ddff, 1);
-    for (const gem of this.gems) g.fillRect(gem.x - 3, gem.y - 3, 6, 6);
+    for (const gem of this.gems) {
+      // 経験値が多い宝石ほど大きく、ボスの宝石は金色
+      const half = gem.value >= 10 ? 7 : gem.value >= 2 ? 4 : 3;
+      if (gem.value >= 10) g.fillStyle(0xffd24a, 1);
+      g.fillRect(gem.x - half, gem.y - half, half * 2, half * 2);
+      if (gem.value >= 10) g.fillStyle(0x44ddff, 1);
+    }
 
     this.chars.draw(this.elapsed, this.player, this.moving, this.facingLeft, this.enemies);
 

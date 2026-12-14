@@ -1,5 +1,4 @@
 import type Phaser from "phaser";
-import { ENEMY } from "../config";
 import type { Bullet, Enemy, Vec } from "../game/types";
 import { powerOf, rankOf } from "./balance";
 import type { Element, WeaponSpec } from "./schema";
@@ -147,7 +146,7 @@ export function stepBullets(
     for (const e of ctx.enemies) {
       if (b.pierceLeft < 0) break;
       if (e.dead || b.hit.has(e)) continue;
-      if (dist2(e, b) < (ENEMY.radius + b.radius) ** 2) {
+      if (dist2(e, b) < (e.radius + b.radius) ** 2) {
         b.hit.add(e);
         b.pierceLeft -= 1;
         if (weapon) ctx.hit(e, b.damage, weapon);
@@ -176,10 +175,9 @@ class OrbitWeapon extends Weapon {
   update(dt: number, ctx: CombatContext): void {
     this.clock += dt;
     this.angle += (this.spec.speed / 100) * dt; // speed 100〜700 → 毎秒 1〜7 ラジアン
-    const hitR2 = (ENEMY.radius + this.orbSize) ** 2;
     for (const o of this.orbs(ctx.player)) {
       for (const e of ctx.enemies) {
-        if (e.dead || dist2(e, o) > hitR2) continue;
+        if (e.dead || dist2(e, o) > (e.radius + this.orbSize) ** 2) continue;
         // 同じ敵へは cooldown 秒に1回だけ当たる
         if (this.clock - (this.lastHit.get(e) ?? -Infinity) < this.cooldown) continue;
         this.lastHit.set(e, this.clock);
@@ -204,8 +202,7 @@ class AuraWeapon extends Weapon {
     this.flash = Math.max(0, this.flash - dt);
     if (!this.ready(dt)) return;
     this.flash = 0.12;
-    const r2 = (this.radius + ENEMY.radius) ** 2;
-    for (const e of ctx.enemies) if (!e.dead && dist2(e, ctx.player) < r2) ctx.hit(e, this.damage, this);
+    for (const e of ctx.enemies) if (!e.dead && dist2(e, ctx.player) < (this.radius + e.radius) ** 2) ctx.hit(e, this.damage, this);
   }
 
   draw(g: Phaser.GameObjects.Graphics, p: Vec): void {
@@ -233,9 +230,8 @@ class BeamWeapon extends Weapon {
       const beam = { x1: p.x, y1: p.y, x2: p.x + Math.cos(a) * this.length, y2: p.y + Math.sin(a) * this.length, life: 0.15 };
       this.beams.push(beam);
       // 線分との距離で判定。ビームは貫通する。
-      const reach = (this.width / 2 + ENEMY.radius) ** 2;
       for (const e of ctx.enemies) {
-        if (!e.dead && segDist2(e, beam) < reach) ctx.hit(e, this.damage, this);
+        if (!e.dead && segDist2(e, beam) < (this.width / 2 + e.radius) ** 2) ctx.hit(e, this.damage, this);
       }
     }
   }
@@ -279,14 +275,13 @@ class AreaWeapon extends Weapon {
         });
       }
     }
-    const r2 = (this.radius + ENEMY.radius) ** 2;
     for (const z of this.zones) {
       z.life -= dt;
       z.tick -= dt;
       if (z.tick > 0) continue;
       z.tick = AreaWeapon.TICK;
       // 1回あたりは半分のダメージ。持続全体で damage の約2倍。
-      for (const e of ctx.enemies) if (!e.dead && dist2(e, z) < r2) ctx.hit(e, this.damage * 0.5, this);
+      for (const e of ctx.enemies) if (!e.dead && dist2(e, z) < (this.radius + e.radius) ** 2) ctx.hit(e, this.damage * 0.5, this);
     }
     this.zones = this.zones.filter((z) => z.life > 0);
   }

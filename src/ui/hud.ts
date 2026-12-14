@@ -13,6 +13,7 @@ export interface HudState {
   xp: number;
   xpToNext: number;
   weapons: { name: string; level: number }[];
+  boss: { name: string; hp: number; maxHp: number } | null;
 }
 
 function formatTime(sec: number): string {
@@ -28,6 +29,14 @@ export function updateHud(s: HudState): void {
   $("time").textContent = `${formatTime(s.elapsed)} / ${formatTime(s.runSeconds)}`;
   $("level").textContent = `Lv ${s.level}`;
   $("xp-bar").style.width = `${Math.min(1, s.xp / s.xpToNext) * 100}%`;
+
+  // ボスがいる間だけ、名前と HP バーを出す
+  const boss = $("boss");
+  boss.hidden = !s.boss;
+  if (s.boss) {
+    $("boss-name").textContent = s.boss.name;
+    $("boss-bar").style.width = `${(Math.max(0, s.boss.hp) / s.boss.maxHp) * 100}%`;
+  }
 
   // 武器一覧は変化したときだけ書き換える
   const key = s.weapons.map((w) => `${w.name}:${w.level}`).join("|");
