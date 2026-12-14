@@ -53,8 +53,8 @@ export class CharacterLayer {
       const t = time + e.phase * 10;
       const ex = e.x;
       const ey = e.y + e.radius;
-      // 大きさの倍率に合わせ、ボス（マス目が大きい絵）も同じ基準の大きさにそろえる
-      const base = SPRITE_SCALE * e.size * (SPRITE_SIZE / n);
+      // 表示は全員同じ整数倍。大きさの違いはマス目の大きさ（sizeOf）で出す
+      const base = SPRITE_SCALE;
       let sx = base, sy = base, lift = 0;
       const unit = PX * e.size; // 動かす量も大きさに合わせる
       if (name === "slime") {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BOSSES, ENEMY_KINDS } from "../src/config";
-import { ALL_SPRITES, ART, ENEMY_SPRITES, gridOf, sizeOf } from "../src/game/sprites";
+import { ALL_SPRITES, ART, ENEMY_SPRITES, gridOf, sizeOf, SPRITE_SCALE, SPRITE_SIZE } from "../src/game/sprites";
 
 describe("ドット絵", () => {
 
@@ -8,6 +8,14 @@ describe("ドット絵", () => {
     expect(ENEMY_SPRITES).toHaveLength(5);
     expect(ALL_SPRITES).toHaveLength(9);
     for (const k of [...ENEMY_KINDS, ...BOSSES]) expect(ALL_SPRITES).toContain(k.sprite);
+  });
+
+  it("表示は全員同じ整数倍で、マス目の大きさが見た目の大きさの倍率どおり", () => {
+    expect(Number.isInteger(SPRITE_SCALE)).toBe(true);
+    for (const k of [...ENEMY_KINDS, ...BOSSES]) {
+      expect(Number.isInteger(SPRITE_SIZE * k.size), `${k.sprite} のマス目`).toBe(true);
+      expect(sizeOf(k.sprite)).toBe(SPRITE_SIZE * k.size);
+    }
   });
 
   it("ボスは時刻順に並び、後のボスほど HP・経験値・大きさが上", () => {

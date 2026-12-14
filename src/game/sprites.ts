@@ -2,9 +2,10 @@
 // 光は左上から。輪郭はその素材のいちばん暗い色で締める。絵はすべて右向き（コウモリだけ正面）。
 // 歩きのコマは作らず、揺れや伸び縮みは表示側（characters.ts）で付ける。
 import type Phaser from "phaser";
+import { BOSSES, ENEMY_KINDS } from "../config";
 
-export const SPRITE_SIZE = 40; // 通常のキャラのマス目（ボスは ART ごとの size）
-export const SPRITE_SCALE = 2; // 1マスを2ピクセルで表示する
+export const SPRITE_SIZE = 40; // 大きさ1倍のキャラのマス目
+export const SPRITE_SCALE = 2; // 1マスを2ピクセルで表示する（全キャラ共通の整数倍。ドットの大きさをそろえる）
 export const FOOT_MARGIN = 1; // 絵の下端から足元までのマス
 
 export const PLAYER_SPRITE = "mage";
@@ -26,7 +27,11 @@ export interface PixelArt {
 // ドット絵（白紙に戻したので今は空）。絵のないキャラは仮の丸で表示する
 export const ART: Partial<Record<SpriteName, PixelArt>> = {};
 
-export const sizeOf = (name: SpriteName): number => ART[name]?.size ?? SPRITE_SIZE;
+// キャラごとのマス目 = 40 × 大きさの倍率（config.ts）。表示は全員2倍なので、大きいキャラほどマス目が多い
+const GRID: Record<string, number> = { [PLAYER_SPRITE]: SPRITE_SIZE };
+for (const k of [...ENEMY_KINDS, ...BOSSES]) GRID[k.sprite] = Math.round(SPRITE_SIZE * k.size);
+
+export const sizeOf = (name: SpriteName): number => ART[name]?.size ?? GRID[name] ?? SPRITE_SIZE;
 
 // 絵が入るまでの仮の色
 const PLACEHOLDER: Record<SpriteName, string> = {
@@ -64,15 +69,16 @@ export function renderSprite(name: SpriteName): HTMLCanvasElement {
   const c = canvas.getContext("2d")!;
   const art = ART[name];
   if (!art) {
-    // 仮の丸：足元に置いた輪郭付きの円
+    // 仮の丸：足元に置いた輪郭付きの円（マス目の大きさに合わせる）
     const n = canvas.width;
+    const r = n * 0.2;
     c.fillStyle = "#0a0a0e";
     c.beginPath();
-    c.arc(n / 2, n - 9, 8, 0, Math.PI * 2);
+    c.arc(n / 2, n - 1 - r, r, 0, Math.PI * 2);
     c.fill();
     c.fillStyle = PLACEHOLDER[name];
     c.beginPath();
-    c.arc(n / 2, n - 9, 7, 0, Math.PI * 2);
+    c.arc(n / 2, n - 1 - r, r - 1, 0, Math.PI * 2);
     c.fill();
     return canvas;
   }
