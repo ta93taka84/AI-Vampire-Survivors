@@ -88,6 +88,10 @@ export class GameScene extends Phaser.Scene {
     this.facingLeft = false;
     this.g = this.add.graphics();
     this.cameras.main.centerOn(0, 0);
+    // 画面全体を少し暗く、彩度を落として重厚な色味にする（WebGL のときだけ。Canvas では素の色のまま）
+    const grade = this.cameras.main.postFX?.addColorMatrix();
+    grade?.saturate(-0.22);
+    grade?.brightness(0.82, true);
   }
 
   update(_time: number, deltaMs: number): void {

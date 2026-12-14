@@ -1,11 +1,14 @@
-// 主人公と敵のドット絵（32×32、2頭身、太い黒の主線）。部品ごとに図形で描いてドット絵に変換し、主線を付けて重ねる（pixelArt.ts）。
-// 絵はすべて右向き。左を向くときは左右反転して使う。
-// 歩き（羽ばたき・伸び縮み）は4コマ。主人公だけ、立ち止まったときの呼吸2コマもある。
+// 主人公と敵の絵（重厚なファンタジー調）。128×128 のキャンバスに図形とグラデーションで描き、半分の大きさで表示する。
+// 光は左上から。絵はすべて右向きで、左を向くときは左右反転して使う。
+// 歩き（羽ばたき・うごめき）は4コマ。主人公だけ、立ち止まったときの呼吸2コマもある。
 import type Phaser from "phaser";
-import { type Ctx, detail, ellipse, line, part, poly, px, type Ramp, shadedEllipse, shadedPoly } from "./pixelArt";
+import {
+  type Ctx, flat, glow, grain, type Material, pathEllipse, pathPoly, pathSmooth, stroke, volume,
+} from "./paint";
 
-export const SPRITE_SIZE = 32; // マス目。絵は 64×64 の座標で描き、32×32 に縮めてドット絵にする
-export const SPRITE_SCALE = 2; // 画面上では 64×64 の大きさで表示する
+export const SPRITE_SIZE = 128;
+export const SPRITE_SCALE = 0.5; // 画面上では 64×64 の大きさで表示する
+export const FOOT_MARGIN = 6; // 絵の下端から足元までの余白（キャンバスの座標）
 
 export const PLAYER_SPRITE = "mage";
 // 出現時刻（分）ごとの敵の種類。添字 = 分（4分以降は最後のまま）
@@ -16,228 +19,219 @@ export type AnimName = "walk" | "idle";
 export const WALK_FRAMES = 4;
 export const IDLE_FRAMES = 2;
 // 1秒あたりのコマ数。羽ばたきは歩きより速く
-export const ANIM_FPS: Record<SpriteName, number> = { mage: 8, slime: 6, bat: 12, goblin: 9, skeleton: 8, knight: 7 };
+export const ANIM_FPS: Record<SpriteName, number> = { mage: 8, slime: 5, bat: 12, goblin: 9, skeleton: 8, knight: 7 };
 export const IDLE_FPS = 2;
 
-// 色（暗, 中, 明, ハイライト）
-const R = {
-  robe: ["#232b57", "#384c8c", "#5670bb", "#86a0de"],
-  robeTrim: ["#7a5a22", "#bf923a", "#e3be5c", "#fff0a8"],
-  skin: ["#a8704e", "#d99f78", "#f0c49c", "#ffe4c8"],
-  wood: ["#432a16", "#6a4324", "#8f5f38", "#b07c4e"],
-  crystal: ["#2478b0", "#4cc0ee", "#a2e8ff", "#ffffff"],
-  boot: ["#1e140e", "#38281c", "#523d2a", "#6a543e"],
-  slime: ["#2a6e34", "#46a64c", "#78cf66", "#ccffb8"],
-  batWing: ["#25142f", "#432758", "#634080", "#8462a4"],
-  batBody: ["#341c42", "#58367a", "#7a55a0", "#a284c6"],
-  goblin: ["#3a6420", "#5a9432", "#80bc48", "#b2df78"],
-  tunic: ["#432817", "#694126", "#8c5a37", "#ad774b"],
-  bone: ["#857e68", "#c4bca2", "#e4ddc6", "#fffbea"],
-  steel: ["#363a4a", "#5a6074", "#868ea4", "#c6cede"],
-  plume: ["#5e1520", "#a02536", "#cc4658", "#ef7a88"],
-  blade: ["#646a7a", "#a4acbc", "#d6dce6", "#ffffff"],
-  gold: ["#7a5a22", "#bf923a", "#e3be5c", "#fff0a8"],
-} as const satisfies Record<string, Ramp>;
+// 素材の色（明るい面・中間・影・縁の光）。彩度を抑えた暗めの色で、光る部分だけ鮮やかにする
+const M = {
+  robe: { light: "#46588e", mid: "#242f56", dark: "#0b1020", rim: "#9db8ff" },
+  beard: { light: "#e4e2dc", mid: "#9a988f", dark: "#3c3a36" },
+  lining: { light: "#8a2a36", mid: "#4e121b", dark: "#1e0509" },
+  gold: { light: "#f0d07a", mid: "#a8812e", dark: "#4a3210", rim: "#fff2c0" },
+  skin: { light: "#efc3a0", mid: "#b37b5a", dark: "#4e2e20" },
+  wood: { light: "#80593a", mid: "#4a321e", dark: "#1e130a" },
+  leather: { light: "#7a5c3e", mid: "#3e2c1e", dark: "#150e08" },
+  ooze: { light: "#76b860", mid: "#2a5e2c", dark: "#06160a", rim: "#b8f0a0" },
+  wing: { light: "#6a4c72", mid: "#33223d", dark: "#0e0814", rim: "#b28ad0" },
+  fur: { light: "#7a5c84", mid: "#3e2a4a", dark: "#140c1a", rim: "#c8a0e0" },
+  goblin: { light: "#9cb064", mid: "#5a7230", dark: "#1c2a0a", rim: "#d8f0a0" },
+  bone: { light: "#f0e6cc", mid: "#ada184", dark: "#3e3628", rim: "#fffbe8" },
+  cloth: { light: "#5a5048", mid: "#302a26", dark: "#0e0c0a" },
+  steel: { light: "#9aa2ba", mid: "#3e4456", dark: "#0e1016", rim: "#d0dcff" },
+  cape: { light: "#a83444", mid: "#5c1520", dark: "#200509" },
+  blade: { light: "#e6e8ee", mid: "#8a8e98", dark: "#2a2c34", rim: "#ffffff" },
+  rust: { light: "#b08a6a", mid: "#6a4a34", dark: "#2a1a10" },
+} satisfies Record<string, Material>;
 
-const DARK = "#141018";
-const WHITE = "#ffffff";
-
-// 歩きのコマごとの足の出し方と上下の揺れ
-function walkPose(i: number): { legA: number; legB: number; bob: number } {
-  const legA = [2, 0, -2, 0][i % 4];
-  return { legA, legB: -legA, bob: [0, -2, 0, -2][i % 4] }; // 32マスに縮めたとき1マスになるよう2の倍数
+// 歩きのコマごとの足の出し方・上下の揺れ・裾の揺れ
+function walkPose(i: number): { step: number; bob: number } {
+  return { step: [1, 0, -1, 0][i % 4], bob: [0, -2, 0, -2][i % 4] };
 }
 
-// 2頭身の大きな目（黒目に白いハイライト）
-function eyes(c: Ctx, x1: number, x2: number, y: number, h = 5, w = 3, color = DARK): void {
-  for (const x of [x1, x2]) {
-    px(c, x, y, w, h, color);
-    px(c, x, y, Math.max(1, w - 2), 2, WHITE);
-  }
-}
-
+// 旅の魔法使い：深い青のローブと赤い裏地のマント、フードの影の顔、光る結晶の杖
 function mage(c: Ctx, anim: AnimName, i: number): void {
   const walk = anim === "walk";
-  const { legA, legB, bob: wbob } = walk ? walkPose(i) : { legA: 0, legB: 0, bob: 0 };
-  const bob = walk ? wbob : (i % 2) * 2; // 立ち止まり中は息をするように上下
-  // 足
-  part(c, (p) => shadedEllipse(p, 27 + legA, 57, 4, 3, R.boot, 1));
-  part(c, (p) => shadedEllipse(p, 37 + legB, 57, 4, 3, R.boot, 1));
-  // 杖（体の前）
-  part(c, (p) => {
-    line(p, 49, 22 + bob, 49, 58, 3, R.wood[1]);
-    shadedPoly(p, [[49, 9 + bob], [54, 16 + bob], [49, 23 + bob], [44, 16 + bob]], R.crystal, 2);
-  });
-  // ローブ（裾と帯の金の縁取りも同じ部品の中に描く）
-  part(c, (p) => {
-    shadedPoly(p, [[24, 38 + bob], [40, 38 + bob], [44, 56], [20, 56]], R.robe, 3);
-    shadedPoly(p, [[21, 52], [43, 52], [44, 56], [20, 56]], R.robeTrim, 1);
-    shadedPoly(p, [[23, 44 + bob], [41, 44 + bob], [41.5, 46 + bob], [22.5, 46 + bob]], R.robeTrim, 1);
-  });
-  // 手
-  part(c, (p) => shadedEllipse(p, 46, 45 + bob, 3, 3, R.skin, 1));
-  // 頭（フード。後ろにとがった先）
-  part(c, (p) => {
-    shadedPoly(p, [[20, 18 + bob], [7, 9 + bob], [22, 11 + bob]], R.robe, 2);
-    shadedEllipse(p, 32, 25 + bob, 16, 15, R.robe, 3);
-  });
-  // 顔
-  part(c, (p) => shadedEllipse(p, 35, 29 + bob, 10, 8, R.skin, 2));
-  detail(c, (p) => {
-    eyes(p, 30, 36, 26 + bob, 6, 3);
-    px(p, 28, 32 + bob, 2, 2, "#f0a0a0");
-    px(p, 40, 32 + bob, 2, 2, "#f0a0a0");
-  });
+  const { step, bob: wb } = walk ? walkPose(i) : { step: 0, bob: 0 };
+  const bob = walk ? wb : (i % 2) * 1.5;
+  const sway = step * 4;
+  // マント（体の後ろでなびく）
+  volume(c, pathSmooth([[52, 46 + bob], [40, 70], [30 - sway, 112], [44, 118], [60, 112], [62, 60 + bob]]), M.lining);
+  volume(c, pathSmooth([[50, 44 + bob], [36, 72], [26 - sway, 110], [34, 116], [46, 104], [56, 60 + bob]]), M.robe);
+  // 足（裾からのぞく長靴）
+  volume(c, pathEllipse(56 + step * 7, 119, 8, 4), M.leather, { shade: 2 });
+  volume(c, pathEllipse(74 - step * 7, 119, 8, 4), M.leather, { shade: 2 });
+  // ローブ
+  volume(c, pathSmooth([[52, 46 + bob], [76, 46 + bob], [84, 80], [90 + sway * 0.5, 116], [64, 120], [40 + sway * 0.5, 116], [46, 80]]), M.robe, { shade: 7 });
+  // 前の合わせの金の縁取りと帯
+  stroke(c, [[66, 52 + bob], [68, 80 + bob], [70 + sway * 0.3, 116]], 2.4, M.gold.mid);
+  stroke(c, [[42 + sway * 0.5, 115], [64, 119], [89 + sway * 0.5, 115]], 3, M.gold.mid);
+  volume(c, pathPoly([[47, 74 + bob], [81, 74 + bob], [82, 80 + bob], [46, 80 + bob]]), M.leather, { shade: 2 });
+  volume(c, pathEllipse(66, 77 + bob, 4, 4), M.gold, { shade: 1.5 });
+  // 杖
+  stroke(c, [[96, 22 + bob], [92, 122]], 4.5, M.wood.dark);
+  stroke(c, [[95, 22 + bob], [91, 120]], 2, M.wood.light);
+  // 杖の先の結晶と光
+  glow(c, 97, 15 + bob, 18, "#5fd0ff", "#e8fbff");
+  volume(c, pathPoly([[97, 3 + bob], [103, 14 + bob], [97, 26 + bob], [91, 14 + bob]]), { light: "#c8f4ff", mid: "#3fa8e0", dark: "#0c3c66", rim: "#ffffff" }, { shade: 3 });
+  // 前の腕（袖）と手
+  volume(c, pathSmooth([[72, 50 + bob], [86, 56 + bob], [94, 74 + bob], [86, 78 + bob], [76, 66 + bob]]), M.robe, { shade: 4 });
+  volume(c, pathEllipse(93, 72 + bob, 5, 5), M.skin, { shade: 2 });
+  // フード（後ろにたれる先）と顔
+  volume(c, pathSmooth([[50, 30 + bob], [40, 40 + bob], [34, 56 + bob], [48, 50 + bob]]), M.robe, { shade: 3 });
+  volume(c, pathSmooth([[48, 22 + bob], [62, 14 + bob], [78, 20 + bob], [82, 36 + bob], [78, 52 + bob], [60, 54 + bob], [48, 44 + bob]]), M.robe, { shade: 6 });
+  // フードの中の深い影。顔は鼻先と頬だけが光を受け、灰色のひげが胸元まで垂れる
+  flat(c, pathSmooth([[60, 26 + bob], [76, 22 + bob], [82, 36 + bob], [78, 50 + bob], [64, 50 + bob], [60, 38 + bob]]), "#05060b");
+  volume(c, pathSmooth([[70, 38 + bob], [78, 37 + bob], [80, 43 + bob], [74, 46 + bob]]), M.skin, { shade: 2, outline: false });
+  volume(c, pathSmooth([[64, 44 + bob], [80, 43 + bob], [80, 54 + bob], [74, 70 + bob], [70, 62 + bob], [64, 54 + bob]]), M.beard, { shade: 3 });
+  stroke(c, [[72, 48 + bob], [73, 62 + bob]], 1, "rgba(60,60,70,0.6)");
+  // 影の中で光る目
+  glow(c, 70, 34 + bob, 3.5, "#8fe6ff");
+  glow(c, 77, 33 + bob, 3.5, "#8fe6ff");
 }
 
+// スライム（濁った緑の粘体。中の光と泡）
 function slime(c: Ctx, i: number): void {
-  // 伸び縮み：横に広がると低く、縦に伸びると細く
   const [sx, sy] = [[1, 1], [1.12, 0.86], [1, 1], [0.9, 1.12]][i % 4];
-  const rx = 20 * sx, ry = 18 * sy;
-  const cy = 58 - ry;
-  part(c, (p) => {
-    p.save();
-    p.beginPath();
-    p.rect(0, 0, 64, 58.5); // 底は平ら
-    p.clip();
-    shadedEllipse(p, 32, cy + 2, rx, ry + 2, R.slime, 3);
-    p.restore();
-  });
-  detail(c, (p) => {
-    ellipse(p, 24, cy - ry * 0.4, rx * 0.2, ry * 0.15, R.slime[3]);
-    px(p, 21, cy + ry * 0.5, 2, 2, R.slime[2]);
-    px(p, 40, cy + ry * 0.65, 2, 2, R.slime[2]);
-    const ey = Math.round((cy - 2) / 2) * 2; // 目の位置はマス目にそろえる
-    eyes(p, 32, 41, ey - 1, 8, 4);
-    px(p, 37, ey + 8, 3, 1, DARK);
-  });
+  const rx = 38 * sx, ry = 32 * sy;
+  const cy = 120 - ry;
+  volume(c, pathSmooth([
+    [64 - rx, 120], [64 - rx * 1.02, cy + ry * 0.2], [64 - rx * 0.7, cy - ry * 0.7], [64, cy - ry],
+    [64 + rx * 0.7, cy - ry * 0.7], [64 + rx * 1.02, cy + ry * 0.2], [64 + rx, 120],
+  ]), M.ooze, { shade: 9, rim: 3 });
+  // 中の光る核
+  glow(c, 58, cy + ry * 0.35, ry * 0.6, "#5ad048", "#b8f0a0");
+  // 泡
+  for (const [bx, by, br] of [[44, 0.5, 3], [80, 0.7, 2.5], [66, 0.85, 2]] as const) {
+    c.beginPath();
+    c.arc(bx * (0.6 + 0.4 * sx), cy + ry * by, br, 0, Math.PI * 2);
+    c.strokeStyle = "rgba(220,255,200,0.6)";
+    c.lineWidth = 1;
+    c.stroke();
+  }
+  // てかり
+  flat(c, pathEllipse(48, cy - ry * 0.45, rx * 0.2, ry * 0.1, -0.4), "rgba(230,255,220,0.45)");
+  // 目（濁った黄色の光）
+  glow(c, 72, cy - ry * 0.1, 5, "#f0e060", "#fffbd0");
+  glow(c, 86, cy - ry * 0.05, 5, "#f0e060", "#fffbd0");
 }
 
+// 大コウモリ（皮膜の翼、赤く光る目）
 function bat(c: Ctx, i: number): void {
-  const h = [12, 3, -8, 3][i % 4]; // 羽の先の高さ
-  const by = [0, 2, 4, 2][i % 4]; // 羽ばたきに合わせて体も上下
-  const wing = (dir: 1 | -1) => part(c, (p) => {
-    const x = (v: number) => 32 + dir * v;
-    shadedPoly(p, [
-      [x(8), 30 + by], [x(16), 22 + by - h * 0.5], [x(29), 18 + by - h], [x(29), 32 + by - h * 0.4],
-      [x(24), 30 + by - h * 0.2], [x(20), 37 + by - h * 0.1], [x(15), 33 + by], [x(10), 38 + by],
-    ], R.batWing, 2);
-  });
+  const h = [26, 6, -18, 6][i % 4]; // 翼の先の高さ
+  const by = [0, 4, 8, 4][i % 4];
+  const wing = (dir: 1 | -1) => {
+    const x = (v: number) => 64 + dir * v;
+    volume(c, pathPoly([
+      [x(8), 56 + by], [x(26), 42 + by - h * 0.5], [x(56), 34 + by - h], [x(58), 60 + by - h * 0.4],
+      [x(48), 56 + by - h * 0.2], [x(40), 70 + by - h * 0.1], [x(30), 62 + by], [x(20), 72 + by], [x(10), 66 + by],
+    ]), M.wing, { shade: 5 });
+    // 翼の骨
+    stroke(c, [[x(8), 56 + by], [x(56), 34 + by - h]], 2, "#1a1020");
+    stroke(c, [[x(26), 42 + by - h * 0.5], [x(40), 70 + by - h * 0.1]], 1.5, "#1a1020");
+    stroke(c, [[x(26), 42 + by - h * 0.5], [x(20), 72 + by]], 1.5, "#1a1020");
+  };
   wing(-1);
   wing(1);
-  // 体（耳も同じ部品）
-  part(c, (p) => {
-    shadedPoly(p, [[24, 24 + by], [22, 12 + by], [30, 20 + by]], R.batBody, 1);
-    shadedPoly(p, [[40, 24 + by], [42, 12 + by], [34, 20 + by]], R.batBody, 1);
-    shadedEllipse(p, 32, 31 + by, 12, 11, R.batBody, 3);
-  });
-  detail(c, (p) => {
-    for (const x of [26, 35]) {
-      px(p, x, 27 + by, 3, 4, DARK);
-      px(p, x + 1, 28 + by, 1, 2, "#ff4a3a");
-    }
-    px(p, 29, 36 + by, 1, 2, WHITE);
-    px(p, 34, 36 + by, 1, 2, WHITE);
-  });
+  // 耳と体
+  volume(c, pathPoly([[52, 46 + by], [48, 24 + by], [60, 40 + by]]), M.fur, { shade: 2 });
+  volume(c, pathPoly([[76, 46 + by], [80, 24 + by], [68, 40 + by]]), M.fur, { shade: 2 });
+  volume(c, pathSmooth([[50, 46 + by], [64, 36 + by], [78, 46 + by], [80, 66 + by], [64, 80 + by], [48, 66 + by]]), M.fur, { shade: 6 });
+  glow(c, 57, 54 + by, 5, "#ff3a2a", "#ffd0c0");
+  glow(c, 71, 54 + by, 5, "#ff3a2a", "#ffd0c0");
+  stroke(c, [[59, 66 + by], [60, 71 + by]], 2, "#f0e8e0");
+  stroke(c, [[69, 66 + by], [68, 71 + by]], 2, "#f0e8e0");
 }
 
+// ゴブリン（猫背、長い耳、革の胸当て、錆びた刃）
 function goblin(c: Ctx, i: number): void {
-  const { legA, legB, bob } = walkPose(i);
-  part(c, (p) => shadedEllipse(p, 27 + legA, 57, 4, 3, R.boot, 1));
-  part(c, (p) => shadedEllipse(p, 37 + legB, 57, 4, 3, R.boot, 1));
-  // 体（ぼろの上着）
-  part(c, (p) => {
-    shadedPoly(p, [[24, 40 + bob], [40, 40 + bob], [42, 54], [37, 52], [32, 55], [27, 52], [22, 54]], R.tunic, 2);
-    px(p, 23, 47 + bob, 18, 2, R.boot[1]);
-  });
+  const { step, bob } = walkPose(i);
+  // 足
+  volume(c, pathSmooth([[54, 92], [62, 92], [60 + step * 6, 118], [52 + step * 6, 118]]), M.goblin, { shade: 3 });
+  volume(c, pathSmooth([[66, 92], [74, 92], [78 - step * 6, 118], [70 - step * 6, 118]]), M.goblin, { shade: 3 });
+  volume(c, pathEllipse(55 + step * 6, 119, 7, 3.5), M.leather, { shade: 2 });
+  volume(c, pathEllipse(75 - step * 6, 119, 7, 3.5), M.leather, { shade: 2 });
+  // 奥の腕
+  volume(c, pathSmooth([[48, 62 + bob], [40, 78 + bob], [44, 90 + bob], [50, 80 + bob]]), M.goblin, { shade: 3 });
+  // 胴（猫背の背中と、革の胸当て・腰布）
+  volume(c, pathSmooth([[46, 58 + bob], [62, 52 + bob], [80, 60 + bob], [82, 84 + bob], [64, 96], [46, 88]]), M.goblin, { shade: 6 });
+  volume(c, pathSmooth([[50, 64 + bob], [78, 64 + bob], [80, 84 + bob], [50, 86 + bob]]), M.leather, { shade: 4 });
+  volume(c, pathPoly([[48, 86 + bob], [82, 84 + bob], [78, 100], [70, 96], [64, 102], [56, 96], [50, 100]]), M.cloth, { shade: 3 });
   // 奥の耳・頭・手前の耳
-  part(c, (p) => shadedPoly(p, [[22, 24 + bob], [6, 16 + bob], [12, 26 + bob], [22, 30 + bob]], R.goblin, 1));
-  part(c, (p) => shadedEllipse(p, 32, 27 + bob, 15, 13, R.goblin, 3));
-  part(c, (p) => shadedPoly(p, [[42, 22 + bob], [58, 13 + bob], [53, 24 + bob], [43, 30 + bob]], R.goblin, 1));
-  detail(c, (p) => {
-    for (const x of [32, 39]) {
-      px(p, x, 24 + bob, 4, 5, "#ffd84a");
-      px(p, x + 2, 24 + bob, 1, 5, DARK);
-    }
-    px(p, 31, 22 + bob, 5, 1, R.goblin[0]);
-    px(p, 38, 22 + bob, 5, 1, R.goblin[0]);
-    px(p, 34, 33 + bob, 8, 1, DARK);
-    px(p, 36, 34 + bob, 2, 2, "#f0e6c0");
-  });
-  // 短剣と手
-  part(c, (p) => poly(p, [[46, 44 + bob], [55, 32 + bob], [57, 33.5 + bob], [48.5, 46 + bob]], R.blade[2]));
-  part(c, (p) => shadedEllipse(p, 45, 46 + bob, 3, 3, R.goblin, 1));
+  volume(c, pathPoly([[52, 40 + bob], [20, 26 + bob], [34, 44 + bob], [52, 50 + bob]]), M.goblin, { shade: 3 });
+  volume(c, pathSmooth([[52, 34 + bob], [66, 28 + bob], [82, 34 + bob], [88, 46 + bob], [82, 58 + bob], [64, 60 + bob], [54, 52 + bob]]), M.goblin, { shade: 6 });
+  volume(c, pathPoly([[78, 36 + bob], [110, 22 + bob], [96, 42 + bob], [80, 48 + bob]]), M.goblin, { shade: 3 });
+  // 鼻・目・口
+  volume(c, pathSmooth([[84, 44 + bob], [94, 48 + bob], [86, 52 + bob]]), M.goblin, { shade: 2 });
+  glow(c, 72, 42 + bob, 5, "#ffd23a", "#fff6c0");
+  glow(c, 82, 42 + bob, 4, "#ffd23a", "#fff6c0");
+  stroke(c, [[70, 54 + bob], [84, 54 + bob]], 1.6, "#140c06");
+  stroke(c, [[76, 54 + bob], [77, 58 + bob]], 1.6, "#e8e0c0");
+  // 前の腕と錆びた刃
+  volume(c, pathPoly([[92, 74 + bob], [112, 46 + bob], [116, 48 + bob], [98, 78 + bob]]), M.rust, { shade: 2 });
+  stroke(c, [[86, 80 + bob], [96, 74 + bob]], 3.5, M.leather.dark);
+  volume(c, pathSmooth([[76, 62 + bob], [88, 68 + bob], [92, 80 + bob], [84, 82 + bob]]), M.goblin, { shade: 3 });
 }
 
+// スケルトン（黒ずんだ骨、ぼろ布、錆びた剣、眼窩の赤い光）
 function skeleton(c: Ctx, i: number): void {
-  const { legA, legB, bob } = walkPose(i);
+  const { step, bob } = walkPose(i);
   // 足の骨
-  part(c, (p) => {
-    line(p, 29, 49, 28 + legA, 57, 3, R.bone[1]);
-    line(p, 35, 49, 36 + legB, 57, 3, R.bone[2]);
-  });
-  // 剣（体の後ろ側の手で持つ）
-  part(c, (p) => {
-    poly(p, [[45, 46 + bob], [51, 20 + bob], [54, 21 + bob], [48, 47 + bob]], R.blade[1]);
-    px(p, 42, 44 + bob, 10, 2, R.gold[1]);
-  });
-  // 胴（あばらと骨盤）
-  part(c, (p) => {
-    shadedEllipse(p, 32, 49, 6, 3, R.bone, 1);
-    shadedEllipse(p, 32, 43 + bob, 8, 6, R.bone, 2);
-    for (const y of [41, 44]) px(p, 25, y + bob, 14, 1, R.bone[0]);
-    px(p, 31, 38 + bob, 2, 10, R.bone[2]);
-  });
-  part(c, (p) => line(p, 42, 40 + bob, 45, 45 + bob, 2.6, R.bone[2]));
-  // 頭蓋骨（あごも同じ部品）
-  part(c, (p) => {
-    shadedEllipse(p, 32, 24 + bob, 15, 14, R.bone, 3);
-    shadedPoly(p, [[24, 30 + bob], [40, 30 + bob], [39, 37 + bob], [25, 37 + bob]], R.bone, 1);
-  });
-  detail(c, (p) => {
-    ellipse(p, 27.5, 25 + bob, 3.8, 4.4, DARK);
-    ellipse(p, 37.5, 25 + bob, 3.8, 4.4, DARK);
-    px(p, 27, 25 + bob, 2, 2, "#ff4a3a");
-    px(p, 37, 25 + bob, 2, 2, "#ff4a3a");
-    poly(p, [[32.5, 29 + bob], [34.5, 32 + bob], [30.5, 32 + bob]], DARK);
-    for (const x of [27, 30, 33, 36]) px(p, x, 34 + bob, 1, 3, R.bone[0]);
-  });
+  stroke(c, [[58, 88], [56 + step * 6, 104], [56 + step * 6, 118]], 4.5, M.bone.dark);
+  stroke(c, [[58, 88], [56 + step * 6, 104], [56 + step * 6, 118]], 3, M.bone.mid);
+  stroke(c, [[70, 88], [72 - step * 6, 104], [72 - step * 6, 118]], 4.5, M.bone.dark);
+  stroke(c, [[70, 88], [72 - step * 6, 104], [72 - step * 6, 118]], 3, M.bone.light);
+  // 奥の腕
+  stroke(c, [[50, 58 + bob], [44, 74 + bob], [48, 88 + bob]], 3, M.bone.mid);
+  // ぼろ布の腰巻き
+  volume(c, pathPoly([[48, 82 + bob], [80, 82 + bob], [78, 100], [72, 96], [66, 104], [60, 96], [52, 102]]), M.cloth, { shade: 3 });
+  // あばらと背骨
+  volume(c, pathSmooth([[50, 56 + bob], [78, 56 + bob], [80, 70 + bob], [64, 82 + bob], [48, 70 + bob]]), M.bone, { shade: 4 });
+  for (const y of [62, 68, 74]) stroke(c, [[52, y + bob], [76, y + bob]], 1.6, "#2a241a");
+  stroke(c, [[64, 56 + bob], [64, 84 + bob]], 3, M.bone.light);
+  // 頭蓋骨
+  volume(c, pathSmooth([[50, 30 + bob], [64, 20 + bob], [80, 28 + bob], [84, 42 + bob], [78, 52 + bob], [54, 52 + bob], [48, 42 + bob]]), M.bone, { shade: 5 });
+  volume(c, pathPoly([[58, 48 + bob], [80, 48 + bob], [78, 58 + bob], [60, 58 + bob]]), M.bone, { shade: 2 });
+  flat(c, pathEllipse(62, 38 + bob, 5, 6), "#0a0806");
+  flat(c, pathEllipse(76, 38 + bob, 5, 6), "#0a0806");
+  glow(c, 62, 39 + bob, 4, "#ff3a2a", "#ffc0a0");
+  glow(c, 76, 39 + bob, 4, "#ff3a2a", "#ffc0a0");
+  flat(c, pathPoly([[69, 44 + bob], [72, 49 + bob], [66, 49 + bob]]), "#0a0806");
+  for (const x of [62, 66, 70, 74]) stroke(c, [[x, 51 + bob], [x, 57 + bob]], 1.2, "#2a241a");
+  // 前の腕と錆びた剣
+  volume(c, pathPoly([[86, 86 + bob], [100, 30 + bob], [105, 31 + bob], [92, 88 + bob]]), M.blade, { shade: 2 });
+  flat(c, pathPoly([[96, 58 + bob], [100, 44 + bob], [102, 46 + bob], [98, 60 + bob]]), "rgba(120,70,40,0.6)");
+  stroke(c, [[80, 84 + bob], [100, 88 + bob]], 3.5, M.gold.mid);
+  stroke(c, [[76, 58 + bob], [84, 74 + bob], [90, 84 + bob]], 3, M.bone.light);
 }
 
+// 黒い騎士（黒鋼の鎧、ぼろの赤いマント、面頬の奥の光）
 function knight(c: Ctx, i: number): void {
-  const { legA, legB, bob } = walkPose(i);
-  part(c, (p) => shadedEllipse(p, 27 + legA, 57, 4.5, 3, R.steel, 1));
-  part(c, (p) => shadedEllipse(p, 37 + legB, 57, 4.5, 3, R.steel, 1));
-  // 盾（奥の手）
-  part(c, (p) => {
-    shadedPoly(p, [[9, 38 + bob], [21, 38 + bob], [21, 50 + bob], [15, 55 + bob], [9, 50 + bob]], R.plume, 2);
-    px(p, 14, 41 + bob, 2, 11, R.gold[2]);
-    px(p, 10, 44 + bob, 10, 2, R.gold[2]);
-  });
-  // 胴の鎧
-  part(c, (p) => {
-    shadedPoly(p, [[23, 39 + bob], [41, 39 + bob], [42, 54], [22, 54]], R.steel, 3);
-    px(p, 23, 48 + bob, 18, 2, R.tunic[0]);
-    px(p, 31, 48 + bob, 2, 2, R.gold[2]);
-  });
-  // 羽根飾り → 兜
-  part(c, (p) => shadedPoly(p, [[30, 12 + bob], [25, 4 + bob], [15, 3 + bob], [8, 10 + bob], [16, 8 + bob], [24, 11 + bob], [27, 15 + bob]], R.plume, 1));
-  part(c, (p) => {
-    shadedEllipse(p, 32, 25 + bob, 15, 14, R.steel, 3);
-    px(p, 31, 11 + bob, 2, 10, R.steel[2]); // 兜の稜線
-  });
-  detail(c, (p) => {
-    px(p, 22, 23 + bob, 22, 6, DARK); // 面頬のすき間
-    px(p, 32, 25 + bob, 3, 2, "#ff5a40");
-    px(p, 39, 25 + bob, 3, 2, "#ff5a40");
-    for (const x of [33, 37, 41]) px(p, x, 32 + bob, 1, 3, DARK);
-  });
-  // 剣と手
-  part(c, (p) => {
-    poly(p, [[46, 50 + bob], [51, 16 + bob], [54, 17 + bob], [49, 51 + bob]], R.blade[1]);
-    px(p, 42, 47 + bob, 12, 2, R.gold[1]);
-  });
-  part(c, (p) => shadedEllipse(p, 45, 48 + bob, 3, 3, R.steel, 1));
+  const { step, bob } = walkPose(i);
+  const sway = step * 4;
+  // マント
+  volume(c, pathSmooth([[50, 48 + bob], [36, 76], [28 - sway, 116], [40, 112], [48, 120], [58, 110], [64, 56 + bob]]), M.cape, { shade: 5 });
+  // 足
+  volume(c, pathSmooth([[52, 90], [62, 90], [60 + step * 6, 116], [50 + step * 6, 116]]), M.steel, { shade: 3 });
+  volume(c, pathSmooth([[66, 90], [76, 90], [80 - step * 6, 116], [70 - step * 6, 116]]), M.steel, { shade: 3 });
+  volume(c, pathEllipse(54 + step * 6, 118, 9, 4), M.steel, { shade: 2 });
+  volume(c, pathEllipse(76 - step * 6, 118, 9, 4), M.steel, { shade: 2 });
+  // 胴鎧と腰の板
+  volume(c, pathSmooth([[48, 54 + bob], [80, 54 + bob], [84, 78 + bob], [78, 94], [50, 94], [44, 78 + bob]]), M.steel, { shade: 7 });
+  stroke(c, [[64, 58 + bob], [64, 90]], 1.5, "rgba(200,215,255,0.35)");
+  volume(c, pathPoly([[46, 84 + bob], [82, 84 + bob], [84, 98], [44, 98]]), M.steel, { shade: 3 });
+  // 肩当て（奥）
+  volume(c, pathEllipse(48, 56 + bob, 11, 8, -0.3), M.steel, { shade: 4 });
+  // 兜（とがった面頬）
+  volume(c, pathSmooth([[50, 30 + bob], [62, 16 + bob], [76, 20 + bob], [84, 34 + bob], [82, 48 + bob], [66, 54 + bob], [52, 48 + bob]]), M.steel, { shade: 6 });
+  flat(c, pathPoly([[60, 34 + bob], [84, 32 + bob], [84, 38 + bob], [60, 40 + bob]]), "#050508");
+  glow(c, 72, 36 + bob, 7, "#ff4a28", "#ffe0c0");
+  glow(c, 80, 35 + bob, 5, "#ff4a28", "#ffe0c0");
+  stroke(c, [[62, 18 + bob], [64, 30 + bob]], 2, "rgba(210,220,255,0.5)");
+  // 前の肩当てと大剣
+  volume(c, pathPoly([[88, 96 + bob], [98, 20 + bob], [104, 21 + bob], [96, 98 + bob]]), M.blade, { shade: 2 });
+  stroke(c, [[82, 92 + bob], [104, 96 + bob]], 4, M.gold.mid);
+  volume(c, pathEllipse(90, 92 + bob, 6, 6), M.steel, { shade: 2 });
+  volume(c, pathEllipse(78, 58 + bob, 12, 9, 0.3), M.steel, { shade: 4 });
 }
 
 // 1コマ分の絵を描く
@@ -252,12 +246,12 @@ export function drawFrame(c: Ctx, name: SpriteName, anim: AnimName, i: number): 
   }
 }
 
-// 1コマ分のドット絵をキャンバスに作る
 export function renderFrame(name: SpriteName, anim: AnimName, i: number): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = SPRITE_SIZE;
-  // 部品ごとにドット絵化と主線付けをして重ねる（pixelArt.ts の part）
-  drawFrame(canvas.getContext("2d")!, name, anim, i);
+  const c = canvas.getContext("2d")!;
+  drawFrame(c, name, anim, i);
+  grain(c, name.length * 97 + i * 13 + (anim === "idle" ? 7 : 0));
   return canvas;
 }
 
@@ -277,9 +271,6 @@ export function frameList(): { name: SpriteName; anim: AnimName; frame: number }
 export function makeSprites(scene: Phaser.Scene): void {
   for (const { name, anim, frame } of frameList()) {
     const key = frameKey(name, anim, frame);
-    if (scene.textures.exists(key)) continue;
-    const tex = scene.textures.addCanvas(key, renderFrame(name, anim, frame))!;
-    // 拡大縮小してもぼやけないように（ドット絵のくっきりさを保つ）
-    tex.setFilter(1 as Phaser.Textures.FilterMode); // 1 = NEAREST（テストで Phaser 本体を読み込まないよう数値で指定）
+    if (!scene.textures.exists(key)) scene.textures.addCanvas(key, renderFrame(name, anim, frame));
   }
 }

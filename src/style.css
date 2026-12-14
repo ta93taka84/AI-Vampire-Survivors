@@ -152,7 +152,7 @@ html, body { overscroll-behavior: none; }
 /* 画面の端を少し暗くして、中央（主人公の周り）に目が行くようにする */
 #vignette {
   position: fixed; inset: 0; pointer-events: none;
-  background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(10,8,4,0.55) 100%);
+  background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(8,6,10,0.72) 100%);
 }
 
 /* 地域名（地域に入ったときに少しの間だけ出す） */

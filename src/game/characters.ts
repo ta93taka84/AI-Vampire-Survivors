@@ -1,14 +1,14 @@
-// 主人公と敵をドット絵で表示する。敵は数百体になるので、画像を使い回す（プール）。
+// 主人公と敵の絵を表示する。敵は数百体になるので、画像を使い回す（プール）。
 // 当たり判定は今までどおり円のまま（見た目だけの変更）。
 import Phaser from "phaser";
 import { ENEMY, PLAYER } from "../config";
 import {
-  ANIM_FPS, ENEMY_SPRITES, frameKey, IDLE_FPS, IDLE_FRAMES, makeSprites, PLAYER_SPRITE, SPRITE_SCALE, SPRITE_SIZE, WALK_FRAMES,
+  ANIM_FPS, ENEMY_SPRITES, FOOT_MARGIN, frameKey, IDLE_FPS, IDLE_FRAMES, makeSprites, PLAYER_SPRITE, SPRITE_SCALE, SPRITE_SIZE, WALK_FRAMES,
 } from "./sprites";
 import type { Enemy } from "./types";
 
-// 絵の足元（下端から2ドット上）を当たり判定の円の下端あたりに合わせる
-const HALF = (SPRITE_SIZE * SPRITE_SCALE) / 2 - 2 * SPRITE_SCALE; // 足元は絵の下端から2マス上
+// 絵の足元を当たり判定の円の下端あたりに合わせる
+const HALF = (SPRITE_SIZE * SPRITE_SCALE) / 2 - FOOT_MARGIN * SPRITE_SCALE;
 const BURN_TINT = 0xffa070;
 const SLOW_TINT = 0x9ab8ff;
 
