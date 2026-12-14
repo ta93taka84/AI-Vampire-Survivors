@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { GameScene } from "./game/GameScene";
+import { setupSpeedButton } from "./game/speed";
 import { setupTouchStick } from "./game/touch";
 import { setupBiasPanel } from "./ui/biasPanel";
 import { setupWeaponLogPanel } from "./ui/weaponLogPanel";
@@ -14,4 +15,5 @@ new Phaser.Game({
 
 setupBiasPanel();
 setupWeaponLogPanel();
+setupSpeedButton(document.getElementById("speed-toggle") as HTMLButtonElement);
 setupTouchStick(document.getElementById("game")!);

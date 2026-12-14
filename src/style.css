@@ -94,6 +94,8 @@ html, body {
 #bias-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 #bias-table tr.mismatch td { color: #ffb366; }
 #log-open { right: 104px; }
+#speed-toggle { right: 186px; }
+#speed-toggle.active { color: #1a1d26; background: #ffd36b; border-color: #ffd36b; font-weight: 700; }
 #log-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 #log-table th, #log-table td { padding: 4px 6px; border-bottom: 1px solid #334; text-align: left; white-space: nowrap; }
 #log-table td.num { text-align: right; font-variant-numeric: tabular-nums; }

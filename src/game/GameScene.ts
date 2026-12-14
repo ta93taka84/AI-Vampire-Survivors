@@ -5,6 +5,7 @@ import { showAwakening } from "../ui/awakenModal";
 import { applyAwakening, generateAwakening } from "../weapons/awaken";
 import { askLevelUp, askUpgrade } from "../ui/levelUpModal";
 import { uiPause } from "../ui/pause";
+import { gameSpeed } from "./speed";
 import { generateWeapon, STARTER_WEAPON } from "../weapons/generator";
 import type { GenerateResult } from "../weapons/generator";
 import { getGeneratorDeps } from "../weapons/deps";
@@ -76,9 +77,14 @@ export class GameScene extends Phaser.Scene {
     // タブ復帰時などの大きな delta で敵がワープしないよう上限を設ける
     const dt = Math.min(deltaMs / 1000, 0.05);
 
-    if (!this.paused && !this.ended && !uiPause.active) {
+    // テスト用の速度倍率ぶんステップを進める。レベルアップや終了で止まったらそこでやめる
+    for (let i = 0; i < gameSpeed(); i++) {
+      if (this.paused || this.ended || uiPause.active) break;
       this.step(dt);
-      if (this.pendingLevelUps > 0 && !this.ended) void this.runLevelUps();
+      if (this.pendingLevelUps > 0 && !this.ended) {
+        void this.runLevelUps();
+        break;
+      }
     }
 
     const cam = this.cameras.main;
