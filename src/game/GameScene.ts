@@ -159,7 +159,7 @@ export class GameScene extends Phaser.Scene {
     this.spawnTimer = lerp(SPAWN.intervalStart, SPAWN.intervalEnd, t);
 
     const minutes = this.elapsed / 60;
-    const hp = ENEMY.baseHp + ENEMY.hpPerMinute * minutes;
+    const hp = ENEMY.baseHp + ENEMY.hpPerMinute * minutes + ENEMY.hpPerMinuteSq * minutes * minutes;
     const speed = ENEMY.baseSpeed + ENEMY.speedPerMinute * minutes;
     const batch = Math.round(lerp(SPAWN.batchStart, SPAWN.batchEnd, t));
     // 画面の対角線の半分より外側の円周上に湧かせる

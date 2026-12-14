@@ -12,8 +12,11 @@ export const PLAYER = {
 
 export const ENEMY = {
   radius: 11,
-  baseHp: 25, // 弱すぎると★1でも一撃で倒せて、武器の強さの差が出ない
-  hpPerMinute: 15, // 1分ごとに加算される HP
+  // HP = baseHp + hpPerMinute × 分 + hpPerMinuteSq × 分²（0分12 → 1分20 → 3分51 → 5分100）
+  // 序盤は軽く、武器が揃う後半ほど伸びる曲線。後半が一撃だと武器の強さの差が出ない
+  baseHp: 12,
+  hpPerMinute: 6,
+  hpPerMinuteSq: 2.3,
   baseSpeed: 60,
   speedPerMinute: 8,
   contactDps: 8, // 接触中に1体あたり毎秒受けるダメージ
