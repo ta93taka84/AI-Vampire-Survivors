@@ -20,9 +20,9 @@ export const USED_STATS: Record<Archetype, StatKey[]> = {
   area: ["damage", "cooldown", "count", "area"],
 };
 
-export const POWER_BUDGET = 2.2;
+export const POWER_BUDGET = 2.6;
 // 下限。これより弱い武器だけ引き上げる（上限との間のばらつき＝当たり外れは残す）
-export const POWER_FLOOR = 1.6;
+export const POWER_FLOOR = 1.2;
 export const ON_HIT_COST = 0.3;
 const ROUNDING_MARGIN = 0.01; // 小数の丸め（弱い側）で下限を割らないための余裕
 
@@ -43,6 +43,13 @@ export function valueOf(k: StatKey, t: number): number {
   const unit = r.int ? 1 : 100;
   const rounded = r.inverse ? Math.ceil(v * unit - 1e-9) / unit : Math.floor(v * unit + 1e-9) / unit;
   return clamp(rounded, r.min, r.max);
+}
+
+// 強さのランク（★1〜★5）。下限〜上限を5等分する
+export const MAX_RANK = 5;
+export function rankOf(power: number): number {
+  const r = 1 + Math.floor(((power - POWER_FLOOR) / (POWER_BUDGET - POWER_FLOOR)) * MAX_RANK);
+  return Math.min(MAX_RANK, Math.max(1, r));
 }
 
 export function powerOf(spec: WeaponSpec): number {

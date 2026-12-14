@@ -66,7 +66,7 @@
     <div id="log" class="modal hidden">
       <div class="panel wide">
         <h2>武器ログ</h2>
-        <p>共有DBに保存された武器（Claude が作った武器。代替・モックの武器は保存されません）の一覧です。新しい順に最大500件。強さは現在のルール（下限 1.6〜上限 2.2）で計算し直した値です。</p>
+        <p>共有DBに保存された武器（Claude が作った武器。代替・モックの武器は保存されません）の一覧です。新しい順に最大500件。強さは現在のルール（下限 1.2〜上限 2.6）で計算し直した値です。ランクは下限〜上限を5等分した★1〜★5です。</p>
         <div class="bias-actions">
           <button id="log-reload">再読み込み</button>
           <button id="log-close" class="secondary">閉じる</button>
@@ -75,7 +75,7 @@
         <p id="log-summary"></p>
         <div class="scroll">
           <table id="log-table">
-            <thead><tr><th>最初の入力</th><th>名前</th><th>種類</th><th>素の強さ</th><th>強さ</th><th>補正</th><th>作成</th></tr></thead>
+            <thead><tr><th>最初の入力</th><th>名前</th><th>種類</th><th>素の強さ</th><th>強さ</th><th>ランク</th><th>補正</th><th>作成</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>

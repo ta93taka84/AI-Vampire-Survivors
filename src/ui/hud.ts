@@ -1,4 +1,4 @@
-import { USED_STATS } from "../weapons/balance";
+import { MAX_RANK, powerOf, rankOf, USED_STATS } from "../weapons/balance";
 import type { LevelStats } from "../weapons/runtime";
 import type { WeaponSpec } from "../weapons/schema";
 
@@ -71,9 +71,15 @@ const STAT_LABEL = { damage: "威力", cooldown: "間隔", count: "数", speed: 
 
 let toastTimer = 0;
 
+export const rankStars = (rank: number) => "★".repeat(rank) + "☆".repeat(MAX_RANK - rank);
+
 // 生成・強化された武器の内容を数秒表示する
 export function showWeaponToast(spec: WeaponSpec, label: string): void {
   const el = $("toast");
+  const rank = rankOf(powerOf(spec));
+  const rankEl = document.createElement("div");
+  rankEl.className = `rank rank-${rank}`;
+  rankEl.textContent = rank === MAX_RANK ? `${rankStars(rank)} 大当たり！` : rankStars(rank);
   const title = document.createElement("div");
   title.className = "title";
   title.textContent = `${label}：${spec.name}`;
@@ -85,7 +91,8 @@ export function showWeaponToast(spec: WeaponSpec, label: string): void {
   meta.textContent =
     `${ARCHETYPE_LABEL[spec.archetype]} ／ ${ELEMENT_LABEL[spec.element]} ／ ` +
     USED_STATS[spec.archetype].map((k) => `${STAT_LABEL[k]}${spec[k]}`).join(" ") + ` ／ 効果：${fx}`;
-  el.replaceChildren(title, desc, meta);
+  el.replaceChildren(rankEl, title, desc, meta);
+  el.classList.toggle("jackpot", rank === MAX_RANK);
   el.classList.remove("hidden");
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => el.classList.add("hidden"), 4000);
@@ -103,6 +110,7 @@ function showToast(titleText: string, lines: string[]): void {
     return d;
   });
   el.replaceChildren(title, ...rows);
+  el.classList.remove("jackpot");
   el.classList.remove("hidden");
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => el.classList.add("hidden"), 4000);

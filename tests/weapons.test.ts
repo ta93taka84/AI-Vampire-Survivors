@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balance, ON_HIT_COST, POWER_BUDGET, POWER_FLOOR, powerOf, STAT_RANGES, USED_STATS } from "../src/weapons/balance";
+import { balance, MAX_RANK, ON_HIT_COST, POWER_BUDGET, POWER_FLOOR, powerOf, rankOf, STAT_RANGES, USED_STATS } from "../src/weapons/balance";
 import { generateWeapon as gen } from "../src/weapons/generator";
 import { MemoryStore } from "../src/weapons/store";
 import { mockWeaponJson } from "../src/weapons/mock";
@@ -81,6 +81,22 @@ describe("バランス制御", () => {
   });
 });
 
+describe("強さのランク", () => {
+  it("下限〜上限を5等分して★1〜★5", () => {
+    const step = (POWER_BUDGET - POWER_FLOOR) / MAX_RANK;
+    expect(rankOf(POWER_FLOOR)).toBe(1);
+    expect(rankOf(POWER_FLOOR + step * 0.99)).toBe(1);
+    expect(rankOf(POWER_FLOOR + step * 1.01)).toBe(2);
+    expect(rankOf(POWER_FLOOR + step * 4.01)).toBe(5);
+    expect(rankOf(POWER_BUDGET)).toBe(5);
+  });
+
+  it("範囲外の値も★1〜★5に収める", () => {
+    expect(rankOf(0)).toBe(1);
+    expect(rankOf(99)).toBe(5);
+  });
+});
+
 describe("モック生成器", () => {
   it("同じ言葉は同じ武器（空白・大文字小文字・全角半角の違いは無視）", async () => {
     const a = await generateWeapon("Fire  Whip");
@@ -97,7 +113,7 @@ describe("モック生成器", () => {
     expect(await generateWeapon("炎の鞭")).toEqual({
       key: "w_88a4ffc0", name: "炎の鞭", description: "「炎の鞭」から生まれた周回の武器",
       archetype: "orbit", element: "none",
-      damage: 23.71, cooldown: 2.56, count: 3, speed: 274.21, pierce: 0, area: 2.1, onHit: [],
+      damage: 23.97, cooldown: 2.54, count: 3, speed: 276.4, pierce: 0, area: 2.12, onHit: [],
     });
   });
 

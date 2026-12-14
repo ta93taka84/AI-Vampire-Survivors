@@ -69,6 +69,13 @@ html, body {
 }
 #toast .title { font-size: 16px; font-weight: 700; }
 #toast .meta { color: #aab; margin-top: 4px; }
+#toast .rank { font-size: 15px; letter-spacing: 1px; color: #8d93a8; }
+#toast .rank-3 { color: #9fd3ff; }
+#toast .rank-4 { color: #c9a0ff; }
+#toast .rank-5 { color: #ffd36b; font-weight: 700; }
+#toast.jackpot { border-color: #ffd36b; box-shadow: 0 0 18px rgba(255, 211, 107, 0.45); animation: jackpot-pop 0.5s ease-out; }
+@keyframes jackpot-pop { from { transform: translateX(-50%) scale(0.9); } to { transform: translateX(-50%) scale(1); } }
+@media (prefers-reduced-motion: reduce) { #toast.jackpot { animation: none; } }
 
 .panel .status { margin: 14px 0 8px; color: #cfd6ff; }
 .panel button.secondary { background: #3a3f52; font-size: 13px; padding: 6px 14px; }
@@ -91,6 +98,7 @@ html, body {
 #log-table th, #log-table td { padding: 4px 6px; border-bottom: 1px solid #334; text-align: left; white-space: nowrap; }
 #log-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 #log-table tr.raised td { color: #9fd3ff; }
+#log-table td.rank-5 { color: #ffd36b; }
 
 /* スマホ対応 */
 #game { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

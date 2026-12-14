@@ -1,7 +1,8 @@
 import { loadWeaponLog, summarizeLog } from "../dev/weaponLog";
 import type { LogRow } from "../dev/weaponLog";
 import { dbPromise, within } from "../llm/runtime";
-import { ARCHETYPE_LABEL } from "./hud";
+import { rankOf } from "../weapons/balance";
+import { ARCHETYPE_LABEL, rankStars } from "./hud";
 import { uiPause } from "./pause";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -11,6 +12,12 @@ function cell(text: string, num = false): HTMLTableCellElement {
   const td = document.createElement("td");
   td.textContent = text;
   if (num) td.className = "num";
+  return td;
+}
+
+function rankCell(rank: number): HTMLTableCellElement {
+  const td = cell(rankStars(rank));
+  td.className = `rank-${rank}`;
   return td;
 }
 
@@ -24,6 +31,7 @@ function renderRow(r: LogRow): HTMLTableRowElement {
     cell(ARCHETYPE_LABEL[r.spec.archetype]),
     cell(f(r.rawPower), true),
     cell(f(r.power), true),
+    rankCell(rankOf(r.power)),
     cell(r.raised ? "引き上げ" : ""),
     cell(date),
   );
@@ -51,9 +59,10 @@ export function setupWeaponLogPanel(): void {
       const s = summarizeLog(rows);
       const kinds = Object.entries(s.byArchetype)
         .map(([k, n]) => `${ARCHETYPE_LABEL[k as keyof typeof ARCHETYPE_LABEL]} ${n}`).join("・");
+      const ranks = [5, 4, 3, 2, 1].map((n) => `★${n} ${rows.filter((r) => rankOf(r.power) === n).length}`).join("・");
       status.textContent = "";
       summary.textContent = s.count === 0 ? "まだ武器がありません。" :
-        `${s.count}件 ／ 強さ 最小 ${f(s.min)}・平均 ${f(s.mean)}・最大 ${f(s.max)} ／ 引き上げ ${s.raised}件 ／ 種類 ${kinds}`;
+        `${s.count}件 ／ 強さ 最小 ${f(s.min)}・平均 ${f(s.mean)}・最大 ${f(s.max)} ／ 引き上げ ${s.raised}件 ／ ランク ${ranks} ／ 種類 ${kinds}`;
       console.log("[weapon-log]", rows, s);
     } catch (e) {
       status.textContent = "読み込みに失敗しました。";
