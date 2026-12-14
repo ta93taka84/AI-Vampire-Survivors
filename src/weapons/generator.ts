@@ -1,7 +1,7 @@
 import { buildWeaponPrompt } from "../llm/prompt";
 import type { SampleFn } from "../llm/runtime";
 import { balance, powerOf } from "./balance";
-import { hasJapanese, mockWeaponJson, normalizeForCache } from "./mock";
+import { mockWeaponJson, normalizeForCache, prefersJapanese } from "./mock";
 import { validateSpec } from "./schema";
 import type { WeaponSpec } from "./schema";
 import type { WeaponStore } from "./store";
@@ -57,7 +57,7 @@ export function resetRateLimit(): void {
 export function fallbackWeapon(input: string, hideName = false): WeaponSpec {
   const spec = validateSpec(mockWeaponJson(input)) ?? STARTER_WEAPON;
   if (!hideName) return balance(spec);
-  const ja = hasJapanese(input);
+  const ja = prefersJapanese(input);
   return balance({
     ...spec,
     name: ja ? "名もなき武器" : "Nameless Weapon",

@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import { GameScene } from "./game/GameScene";
 import { setupTouchStick } from "./game/touch";
 import { setupBiasPanel } from "./ui/biasPanel";
+import { setupWeaponLogPanel } from "./ui/weaponLogPanel";
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -12,4 +13,5 @@ new Phaser.Game({
 });
 
 setupBiasPanel();
+setupWeaponLogPanel();
 setupTouchStick(document.getElementById("game")!);

@@ -18,8 +18,17 @@ export interface DocRef {
   get(): Promise<DocSnapshot>;
   set(data: Record<string, unknown>): Promise<void>;
 }
+export interface QuerySnapshot {
+  docs: (DocSnapshot & { id: string })[];
+}
+export interface Query {
+  orderBy(field: string, dir?: "asc" | "desc"): Query;
+  limit(n: number): Query;
+  get(): Promise<QuerySnapshot>;
+}
 export interface Db {
   doc(path: string): DocRef;
+  collection(path: string): Query;
 }
 
 declare global {

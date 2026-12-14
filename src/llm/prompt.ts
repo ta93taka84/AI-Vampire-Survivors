@@ -14,9 +14,14 @@ Reply with ONLY one JSON object with exactly these fields:
 - "key": the weapon's core concept in English snake_case, 1 to 4 lowercase words. It must not depend on the language of the text: the same concept in any language gives the same key (e.g. "炎の鞭" and "fire whip" both give "fire_whip").
 - "name": a short weapon name (at most 20 characters) in the SAME language as the player text.
 - "description": one short sentence (at most 60 characters) in the SAME language as the player text.
+    Language rule for "name" and "description": the game is Japanese. If the text contains any kana or kanji, use Japanese
+    (kanji-only text such as "拳" is Japanese, never Chinese). If the text has no words of any language (only emoji, symbols
+    or numbers), use Japanese. Otherwise use the language of the text.
 - "archetype": one of ${ARCHETYPES.join(" | ")}.
     projectile = shoots at the nearest enemies; orbit = objects circling the player; aura = a damaging field around the player;
     beam = an instant piercing line toward enemies; area = zones placed on enemies that hurt over time.
+    Pick the one that fits how the concept attacks. Do not default to projectile: use it only for things that are shot or thrown.
+    Spinning or swinging things suit orbit; fields, auras and clouds suit aura; rays and lasers suit beam; explosions, storms and traps suit area.
 - "element": one of ${ELEMENTS.join(" | ")}.
 - "damage": number 3 to 40.
 - "cooldown": seconds 0.3 to 4.0 (smaller fires more often).
@@ -27,5 +32,5 @@ Reply with ONLY one JSON object with exactly these fields:
 - "onHit": array of 0 to 2 of ${ON_HIT.join(" | ")}.
 
 Choose numbers that express the concept's character (a machine gun: low damage, short cooldown, high count; a meteor: high damage, long cooldown, large area).
-Do not try to make the weapon strong: the game rescales every weapon to the same power budget, so only the proportions matter.`;
+Do not try to make the weapon strong: the game caps every weapon's power, so only the proportions matter.`;
 }

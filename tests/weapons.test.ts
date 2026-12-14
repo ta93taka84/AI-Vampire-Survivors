@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balance, ON_HIT_COST, POWER_BUDGET, powerOf, STAT_RANGES, USED_STATS } from "../src/weapons/balance";
+import { balance, ON_HIT_COST, POWER_BUDGET, POWER_FLOOR, powerOf, STAT_RANGES, USED_STATS } from "../src/weapons/balance";
 import { generateWeapon as gen } from "../src/weapons/generator";
 import { MemoryStore } from "../src/weapons/store";
 import { mockWeaponJson } from "../src/weapons/mock";
@@ -12,7 +12,7 @@ const generateWeapon = async (w: string) => (await gen(w, { sample: null, store:
 const randomWord = (i: number) => `word-${i}-${(i * 7919).toString(36)}`;
 
 describe("バランス制御", () => {
-  it("どの入力でも数値は範囲内、パワーは予算以下", async () => {
+  it("どの入力でも数値は範囲内、パワーは下限以上・予算以下", async () => {
     for (let i = 0; i < 2000; i++) {
       const spec = await generateWeapon(randomWord(i));
       for (const k of STAT_KEYS) {
@@ -20,6 +20,7 @@ describe("バランス制御", () => {
         expect(spec[k]).toBeLessThanOrEqual(STAT_RANGES[k].max);
       }
       expect(powerOf(spec)).toBeLessThanOrEqual(POWER_BUDGET + 1e-6);
+      expect(powerOf(spec)).toBeGreaterThanOrEqual(POWER_FLOOR - 1e-6);
     }
   });
 
@@ -49,13 +50,34 @@ describe("バランス制御", () => {
     expect(statPower(two)).toBeLessThan(statPower(none));
   });
 
-  it("予算内の武器はそのまま", () => {
+  it("下限〜予算の間の武器はそのまま（強さのばらつきは残す）", () => {
+    const mid: WeaponSpec = {
+      key: "x", name: "x", description: "x", archetype: "beam", element: "ice",
+      damage: 20, cooldown: 1.5, count: 2, speed: 100, pierce: 0, area: 1.5, onHit: ["slow"],
+    };
+    const b = balance(mid);
+    for (const k of USED_STATS.beam) expect(b[k]).toBeCloseTo(mid[k], 1);
+  });
+
+  it("下限より弱い武器は比率を保ったまま下限まで引き上げる", () => {
+    const weak: WeaponSpec = {
+      key: "x", name: "x", description: "x", archetype: "aura", element: "none",
+      damage: 5, cooldown: 3, count: 1, speed: 100, pierce: 0, area: 1, onHit: [],
+    };
+    const b = balance(weak);
+    expect(powerOf(weak)).toBeLessThan(POWER_FLOOR);
+    expect(powerOf(b)).toBeGreaterThanOrEqual(POWER_FLOOR);
+    expect(powerOf(b)).toBeLessThan(POWER_FLOOR + 0.05);
+    const s = (w: WeaponSpec, k: "damage" | "area") => (w[k] - STAT_RANGES[k].min) / (STAT_RANGES[k].max - STAT_RANGES[k].min);
+    expect(s(b, "damage") / s(b, "area")).toBeCloseTo(s(weak, "damage") / s(weak, "area"), 1);
+  });
+
+  it("整数の数値が丸めで弱くなっても下限を割らない", () => {
     const weak: WeaponSpec = {
       key: "x", name: "x", description: "x", archetype: "beam", element: "ice",
       damage: 10, cooldown: 2, count: 2, speed: 100, pierce: 0, area: 1, onHit: ["slow"],
     };
-    const b = balance(weak);
-    for (const k of USED_STATS.beam) expect(b[k]).toBeCloseTo(weak[k], 1);
+    expect(powerOf(balance(weak))).toBeGreaterThanOrEqual(POWER_FLOOR);
   });
 });
 
@@ -75,7 +97,7 @@ describe("モック生成器", () => {
     expect(await generateWeapon("炎の鞭")).toEqual({
       key: "w_88a4ffc0", name: "炎の鞭", description: "「炎の鞭」から生まれた周回の武器",
       archetype: "orbit", element: "none",
-      damage: 30.45, cooldown: 2.59, count: 3, speed: 234.91, pierce: 0, area: 2.4, onHit: [],
+      damage: 23.71, cooldown: 2.56, count: 3, speed: 274.21, pierce: 0, area: 2.1, onHit: [],
     });
   });
 
@@ -88,6 +110,11 @@ describe("モック生成器", () => {
   it("名前と説明は入力した言語", async () => {
     expect((await generateWeapon("炎の鞭")).description).toMatch(/炎の鞭/);
     expect((await generateWeapon("fire whip")).description).toMatch(/^A /);
+  });
+
+  it("漢字だけ・言語のない入力（絵文字など）は日本語", async () => {
+    expect((await generateWeapon("拳")).description).toMatch(/「拳」から生まれた/);
+    expect((await generateWeapon("🪓")).description).toMatch(/「🪓」から生まれた/);
   });
 });
 

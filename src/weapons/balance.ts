@@ -21,7 +21,10 @@ export const USED_STATS: Record<Archetype, StatKey[]> = {
 };
 
 export const POWER_BUDGET = 2.2;
+// 下限。これより弱い武器だけ引き上げる（上限との間のばらつき＝当たり外れは残す）
+export const POWER_FLOOR = 1.6;
 export const ON_HIT_COST = 0.3;
+const ROUNDING_MARGIN = 0.01; // 小数の丸め（弱い側）で下限を割らないための余裕
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -33,7 +36,7 @@ function strengthOf(k: StatKey, v: number): number {
 }
 
 // 強さ（0〜1）→ 値。丸めは常に弱い側に寄せて、予算を超えないようにする。
-function valueOf(k: StatKey, t: number): number {
+export function valueOf(k: StatKey, t: number): number {
   const r = STAT_RANGES[k];
   const tt = r.inverse ? 1 - t : t;
   const v = r.min + tt * (r.max - r.min);
@@ -48,7 +51,8 @@ export function powerOf(spec: WeaponSpec): number {
   return p;
 }
 
-// 範囲に収め、予算を超えていたら比率を保ったまま縮める。LLM の出力は信用しない。
+// 範囲に収め、予算を超えていたら比率を保ったまま縮める。下限より弱ければ比率を保ったまま引き上げる。
+// LLM の出力は信用しない。
 export function balance(spec: WeaponSpec): WeaponSpec {
   const used = new Set(USED_STATS[spec.archetype]);
   const t = {} as Record<StatKey, number>;
@@ -57,9 +61,41 @@ export function balance(spec: WeaponSpec): WeaponSpec {
   const available = Math.max(0, POWER_BUDGET - spec.onHit.length * ON_HIT_COST);
   let cost = 0;
   for (const k of used) cost += STAT_RANGES[k].weight * t[k];
-  const scale = cost > available ? available / cost : 1;
+  if (cost > available) {
+    for (const k of used) t[k] *= available / cost;
+  } else {
+    const target = POWER_FLOOR - spec.onHit.length * ON_HIT_COST;
+    if (cost < target) raiseToFloor(t, used, target);
+    const roundedCost = [...used].reduce((sum, k) => sum + STAT_RANGES[k].weight * strengthOf(k, valueOf(k, t[k])), 0);
+    if (roundedCost < target) {
+      // 丸め（弱い側）で下限を割る。整数の数値（数・貫通）は丸めた値で固定し、残りの数値で不足分を補う
+      const ints = [...used].filter((k) => STAT_RANGES[k].int);
+      for (const k of ints) t[k] = strengthOf(k, valueOf(k, t[k]));
+      const intCost = ints.reduce((sum, k) => sum + STAT_RANGES[k].weight * t[k], 0);
+      raiseToFloor(t, new Set([...used].filter((k) => !STAT_RANGES[k].int)), target - intCost + ROUNDING_MARGIN);
+    }
+  }
 
   const out: WeaponSpec = { ...spec, onHit: [...spec.onHit] };
-  for (const k of Object.keys(STAT_RANGES) as StatKey[]) out[k] = valueOf(k, t[k] * scale);
+  for (const k of Object.keys(STAT_RANGES) as StatKey[]) out[k] = valueOf(k, t[k]);
   return out;
+}
+
+// 数値の強さを比率を保って引き上げる。最大（1）に達した数値は止め、残りで不足分を補う。
+function raiseToFloor(t: Record<StatKey, number>, used: Set<StatKey>, target: number): void {
+  const costOf = () => [...used].reduce((sum, k) => sum + STAT_RANGES[k].weight * t[k], 0);
+  if (target <= 0) return;
+  if (costOf() === 0) {
+    const w = [...used].reduce((sum, k) => sum + STAT_RANGES[k].weight, 0);
+    for (const k of used) t[k] = Math.min(1, target / w);
+  }
+  for (let i = 0; i < 8; i++) {
+    const need = target - costOf();
+    if (need <= 1e-9) return;
+    let free = 0;
+    for (const k of used) if (t[k] < 1) free += STAT_RANGES[k].weight * t[k];
+    if (free <= 0) return;
+    const s = (free + need) / free;
+    for (const k of used) if (t[k] < 1) t[k] = Math.min(1, t[k] * s);
+  }
 }

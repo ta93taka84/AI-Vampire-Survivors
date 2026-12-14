@@ -63,7 +63,7 @@ export function showResult(cleared: boolean, detail: string, onRetry: () => void
   $("result-retry").addEventListener("click", retry);
 }
 
-const ARCHETYPE_LABEL = { projectile: "飛び道具", orbit: "周回", aura: "オーラ", beam: "ビーム", area: "範囲" };
+export const ARCHETYPE_LABEL = { projectile: "飛び道具", orbit: "周回", aura: "オーラ", beam: "ビーム", area: "範囲" };
 const ELEMENT_LABEL = { fire: "炎", ice: "氷", thunder: "雷", poison: "毒", holy: "聖", none: "無" };
 export const ON_HIT_LABEL = { slow: "鈍足", burn: "燃焼", chain: "連鎖", split: "分裂", knockback: "ノックバック" };
 
