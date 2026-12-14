@@ -1,6 +1,6 @@
 import { buildWeaponPrompt } from "../llm/prompt";
 import type { SampleFn } from "../llm/runtime";
-import { balance, powerOf } from "./balance";
+import { balance, balanceTo, powerOf, rollPower } from "./balance";
 import { mockWeaponJson, normalizeForCache, prefersJapanese } from "./mock";
 import { validateSpec } from "./schema";
 import type { WeaponSpec } from "./schema";
@@ -32,6 +32,7 @@ export interface GenerateResult {
 export interface GeneratorDeps {
   sample: SampleFn | null;
   store: WeaponStore;
+  random?: () => number; // 運（0〜1）。テストで固定するため差し替え可能
 }
 
 export interface GenerateOptions {
@@ -119,18 +120,22 @@ export async function generateWeapon(
   if (!parsed) return { spec: fallbackWeapon(input), source: "fallback", reason: "invalid" };
 
   const rawPower = powerOf(parsed);
-  let spec = balance(parsed);
-  if (opts.bypassCache) return { spec, source: "llm", rawPower };
+  // 偏りテストは日英の比較なので、運を混ぜない
+  if (opts.bypassCache) return { spec: balance(parsed), source: "llm", rawPower };
 
   // 同じ正規化キーの武器が既にあれば、その性能を使う（名前と説明は今回の言語のまま）
+  let spec: WeaponSpec;
   let sharedKey = false;
-  const known = await deps.store.getKey(spec.key);
+  const known = await deps.store.getKey(parsed.key);
   if (known) {
-    spec = balance({ ...known, key: spec.key, name: spec.name, description: spec.description });
+    spec = balance({ ...known, key: parsed.key, name: parsed.name, description: parsed.description });
     sharedKey = true;
   } else {
+    // 初めての武器だけ運を引き、言葉の分と半々で強さを決める
+    const luck = (deps.random ?? Math.random)();
+    spec = balanceTo(parsed, rollPower(rawPower, luck));
     await deps.store.setKey(spec.key, spec, {
-      firstInput: norm, power: powerOf(spec), rawPower, createdAt: Date.now(),
+      firstInput: norm, power: powerOf(spec), rawPower, luck, createdAt: Date.now(),
     });
   }
   await deps.store.setInput(norm, spec);
