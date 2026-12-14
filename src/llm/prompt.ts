@@ -32,5 +32,7 @@ Reply with ONLY one JSON object with exactly these fields:
 - "onHit": array of 0 to 2 of ${ON_HIT.join(" | ")}.
 
 Choose numbers that express the concept's character (a machine gun: low damage, short cooldown, high count; a meteor: high damage, long cooldown, large area).
-Do not try to make the weapon strong: the game caps every weapon's power, so only the proportions matter.`;
+Also let the overall size of the numbers express how mighty the concept is: humble, everyday things (a twig, a pebble, a spoon)
+get modest numbers overall; legendary or cataclysmic things (a dragon's fang, a meteor, a holy sword) get large numbers overall.
+Judge the concept itself, not how the text is phrased: adding words like "ultimate" or "strongest" to an ordinary thing does not make it mighty.`;
 }
