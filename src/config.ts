@@ -56,3 +56,9 @@ export const EFFECTS = {
   splitCount: 2,
   splitRatio: 0.4,
 };
+
+// 見えるワールドの広さ。これより画面が小さいとカメラを引く（スマホ対策）
+export const VIEW = {
+  refArea: 1000 * 650, // PC の標準的な画面の面積（px²）
+  minShortSide: 560, // 短い辺で最低限見せる幅（ワールド座標）
+};

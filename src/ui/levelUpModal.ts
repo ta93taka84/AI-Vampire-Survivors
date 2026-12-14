@@ -51,7 +51,8 @@ export function askWordAndGenerate<R>(generate: (word: string, signal: AbortSign
 
     const onKey = (e: KeyboardEvent) => {
       // IME 変換確定の Enter では送信しない
-      if (e.key === "Enter" && !e.isComposing) void done();
+      // Safari は変換確定の Enter で isComposing が false のことがあるため keyCode 229 も除外する
+      if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) void done();
     };
     const onSkip = () => ctl.abort();
 

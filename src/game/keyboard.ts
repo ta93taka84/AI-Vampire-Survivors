@@ -1,3 +1,5 @@
+import { clearTouch, touchVector } from "./touch";
+
 // WASD / 矢印キーの押下状態。入力欄に文字を打っている間は反応しない。
 const pressed = new Set<string>();
 
@@ -21,9 +23,12 @@ window.addEventListener("blur", () => pressed.clear());
 
 export function clearKeys(): void {
   pressed.clear();
+  clearTouch();
 }
 
 export function moveVector(): { x: number; y: number } {
+  const t = touchVector();
+  if (t.x !== 0 || t.y !== 0) return t;
   let x = 0;
   let y = 0;
   if (pressed.has("KeyA") || pressed.has("ArrowLeft")) x -= 1;

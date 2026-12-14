@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { EFFECTS, ENEMY, PLAYER, RUN_SECONDS, SPAWN, WEAPON_SLOTS, XP } from "../config";
+import { EFFECTS, ENEMY, PLAYER, RUN_SECONDS, SPAWN, VIEW, WEAPON_SLOTS, XP } from "../config";
 import { showResult, showWeaponToast, updateHud } from "../ui/hud";
 import { askUpgrade, askWordAndGenerate } from "../ui/levelUpModal";
 import { uiPause } from "../ui/pause";
@@ -13,6 +13,11 @@ import { clearKeys, moveVector } from "./keyboard";
 import type { Bullet, Enemy, Gem } from "./types";
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+// 画面が小さい（スマホ）ときはカメラを引き、PC とほぼ同じ広さのワールドが見えるようにする
+function viewZoom(w: number, h: number): number {
+  return Math.min(1, Math.sqrt((w * h) / VIEW.refArea), Math.min(w, h) / VIEW.minShortSide);
+}
 
 export class GameScene extends Phaser.Scene {
   private g!: Phaser.GameObjects.Graphics;
@@ -74,7 +79,9 @@ export class GameScene extends Phaser.Scene {
       if (this.pendingLevelUps > 0 && !this.ended) void this.runLevelUps();
     }
 
-    this.cameras.main.centerOn(this.player.x, this.player.y);
+    const cam = this.cameras.main;
+    cam.setZoom(viewZoom(cam.width, cam.height));
+    cam.centerOn(this.player.x, this.player.y);
     this.draw();
     updateHud({
       hp: this.player.hp,
@@ -143,7 +150,7 @@ export class GameScene extends Phaser.Scene {
     const batch = Math.round(lerp(SPAWN.batchStart, SPAWN.batchEnd, t));
     // 画面の対角線の半分より外側の円周上に湧かせる
     const cam = this.cameras.main;
-    const r = Math.hypot(cam.width, cam.height) / 2 + 40;
+    const r = Math.hypot(cam.worldView.width, cam.worldView.height) / 2 + 40;
 
     for (let i = 0; i < batch && this.enemies.length < ENEMY.maxAlive; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -321,11 +328,13 @@ export class GameScene extends Phaser.Scene {
     const left = cam.worldView.x;
     const top = cam.worldView.y;
     g.lineStyle(1, 0x2a2f3d, 1);
-    for (let x = Math.floor(left / step) * step; x < left + cam.width; x += step) {
-      g.lineBetween(x, top, x, top + cam.height);
+    const w = cam.worldView.width;
+    const h = cam.worldView.height;
+    for (let x = Math.floor(left / step) * step; x < left + w; x += step) {
+      g.lineBetween(x, top, x, top + h);
     }
-    for (let y = Math.floor(top / step) * step; y < top + cam.height; y += step) {
-      g.lineBetween(left, y, left + cam.width, y);
+    for (let y = Math.floor(top / step) * step; y < top + h; y += step) {
+      g.lineBetween(left, y, left + w, y);
     }
 
     g.fillStyle(0x44ddff, 1);

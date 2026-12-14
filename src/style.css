@@ -84,3 +84,32 @@ html, body {
 #bias-table th, #bias-table td { padding: 4px 6px; border-bottom: 1px solid #334; text-align: left; white-space: nowrap; }
 #bias-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 #bias-table tr.mismatch td { color: #ffb366; }
+
+/* スマホ対応 */
+#game { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html, body { overscroll-behavior: none; }
+#hud { top: max(12px, env(safe-area-inset-top, 0px)); }
+.dev-button { bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+.stick-base {
+  position: fixed; width: 96px; height: 96px; margin: -48px 0 0 -48px;
+  border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+}
+.stick-knob {
+  position: absolute; left: 50%; top: 50%; width: 40px; height: 40px;
+  border-radius: 50%; background: rgba(255, 255, 255, 0.35);
+}
+@media (max-width: 600px) {
+  #hud { font-size: 12px; }
+  .hud-row { gap: 12px; }
+  .hp { width: 140px; }
+  #time { font-size: 16px; }
+  #toast { top: 56px; font-size: 12px; }
+  #toast .title { font-size: 14px; }
+  .panel { padding: 16px; }
+  .panel h2 { font-size: 20px; }
+}
+/* タッチ端末ではキーボードで隠れないよう、モーダルを上寄せにする */
+@media (pointer: coarse) {
+  .modal { align-items: flex-start; padding-top: max(16px, env(safe-area-inset-top, 0px)); }
+}
