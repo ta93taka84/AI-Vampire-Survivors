@@ -6,6 +6,8 @@ import { applyAwakening, generateAwakening } from "../weapons/awaken";
 import { askLevelUp, askUpgrade } from "../ui/levelUpModal";
 import { uiPause } from "../ui/pause";
 import { DamageNumbers } from "./damageNumbers";
+import { CharacterLayer } from "./characters";
+import { ENEMY_SPRITES } from "./sprites";
 import { Stage } from "./stage";
 import type { Biome } from "./stageLayout";
 import { gameSpeed } from "./speed";
@@ -37,6 +39,9 @@ export class GameScene extends Phaser.Scene {
   private ctx!: CombatContext;
   private damageNumbers!: DamageNumbers;
   private stage!: Stage;
+  private chars!: CharacterLayer;
+  private moving = false;
+  private facingLeft = false;
   private stats = new Map<object, { damage: number; kills: number }>(); // 武器ごとの与ダメージ・撃破数
 
   private elapsed = 0;
@@ -78,6 +83,9 @@ export class GameScene extends Phaser.Scene {
     };
 
     this.stage = new Stage(this);
+    this.chars = new CharacterLayer(this);
+    this.moving = false;
+    this.facingLeft = false;
     this.g = this.add.graphics();
     this.cameras.main.centerOn(0, 0);
   }
@@ -120,6 +128,8 @@ export class GameScene extends Phaser.Scene {
     const mv = moveVector();
     p.x += mv.x * PLAYER.speed * dt;
     p.y += mv.y * PLAYER.speed * dt;
+    this.moving = mv.x !== 0 || mv.y !== 0;
+    if (mv.x !== 0) this.facingLeft = mv.x < 0;
 
     this.spawn(dt);
 
@@ -181,6 +191,8 @@ export class GameScene extends Phaser.Scene {
         slowTimer: 0,
         burnTimer: 0,
         burnDps: 0,
+        kind: Math.min(ENEMY_SPRITES.length - 1, Math.floor(minutes)),
+        phase: Math.random(),
       });
     }
   }
@@ -408,11 +420,7 @@ export class GameScene extends Phaser.Scene {
     g.fillStyle(0x44ddff, 1);
     for (const gem of this.gems) g.fillRect(gem.x - 3, gem.y - 3, 6, 6);
 
-    for (const e of this.enemies) {
-      const color = e.hitFlash > 0 ? 0xffffff : e.burnTimer > 0 ? 0xd8722e : e.slowTimer > 0 ? 0x6a7fc8 : 0xb84a4a;
-      g.fillStyle(color, 1);
-      g.fillCircle(e.x, e.y, ENEMY.radius);
-    }
+    this.chars.draw(this.elapsed, this.player, this.moving, this.facingLeft, this.enemies);
 
     for (const w of this.weapons) w.draw(g, this.player);
     for (const s of this.shards) {
@@ -424,8 +432,6 @@ export class GameScene extends Phaser.Scene {
       g.lineBetween(c.x1, c.y1, c.x2, c.y2);
     }
 
-    g.fillStyle(0x6fd06f, 1);
-    g.fillCircle(this.player.x, this.player.y, PLAYER.radius);
   }
 }
 

@@ -13,6 +13,8 @@ export interface Enemy extends Vec {
   burnTimer: number; // 燃焼の残り秒数
   burnDps: number;
   burnSource?: object; // 燃焼を付けた武器（成績の集計用）
+  kind: number; // 見た目の種類（ENEMY_SPRITES の添字。出現した時刻で決まる）
+  phase: number; // 歩きの動きを敵ごとにずらす（0〜1）
 }
 
 export interface Gem extends Vec {
