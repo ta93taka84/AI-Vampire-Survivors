@@ -104,16 +104,24 @@ function hexToRgb(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+export const LINE_COLOR = "#141018"; // 主線（ほぼ黒。真っ黒より少し紫寄りで柔らかく見える）
+
+export interface FinalizeOptions {
+  outline?: "black" | "none";
+  thickness?: number; // 主線の太さ（ドット）
+}
+
 // 図形の端のにじみ（半端な色・半透明）を消して、ドット絵にする。
 // 1) 半透明は 50% を境に「塗る／塗らない」に分ける
 // 2) 色は使った色のうち一番近い色に寄せる
-// 3) 塗られていないマスのうち、塗られたマスに上下左右で接するものを輪郭にする（接している色を暗くした色）
-export function finalizePixels(data: Uint8ClampedArray, w: number, h: number, palette: string[], outlineDarken = 0.38): void {
+// 3) 塗られた部分の外側に、黒い主線を thickness ドット分付ける（上下左右に広げる）
+export function finalizePixels(data: Uint8ClampedArray, w: number, h: number, palette: string[], opts: FinalizeOptions = {}): void {
+  const { outline = "black", thickness = 2 } = opts;
   const pal = palette.map(hexToRgb);
   for (let i = 0; i < w * h; i++) {
     const o = i * 4;
-    if (data[o + 3] < 128) {
-      data[o + 3] = 0;
+    if (data[o + 3] < 128 || pal.length === 0) {
+      data[o + 3] = data[o + 3] < 128 ? 0 : data[o + 3];
       continue;
     }
     let best = 0;
@@ -125,23 +133,38 @@ export function finalizePixels(data: Uint8ClampedArray, w: number, h: number, pa
     [data[o], data[o + 1], data[o + 2]] = pal[best];
     data[o + 3] = 255;
   }
-  const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && data[(y * w + x) * 4 + 3] === 255;
-  const outline: [number, number, number, number, number][] = [];
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (solid(x, y)) continue;
-      const n = [[x, y + 1], [x, y - 1], [x + 1, y], [x - 1, y]].find(([nx, ny]) => solid(nx, ny));
-      if (!n) continue;
-      const o = (n[1] * w + n[0]) * 4;
-      outline.push([x, y, data[o] * outlineDarken, data[o + 1] * outlineDarken, data[o + 2] * outlineDarken]);
+  if (outline === "none") return;
+  const [lr, lg, lb] = hexToRgb(LINE_COLOR);
+  for (let t = 0; t < thickness; t++) {
+    const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && data[(y * w + x) * 4 + 3] === 255;
+    const ring: number[] = [];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (solid(x, y)) continue;
+        if (solid(x, y + 1) || solid(x, y - 1) || solid(x + 1, y) || solid(x - 1, y)) ring.push(y * w + x);
+      }
     }
+    for (const i of ring) data.set([lr, lg, lb, 255], i * 4);
   }
-  // 輪郭は少し紫寄りの暗色に寄せて、どの色の部品でもまとまって見えるようにする
-  for (const [x, y, r, g, b] of outline) {
-    const o = (y * w + x) * 4;
-    data[o] = Math.round(r * 0.7 + 27 * 0.3);
-    data[o + 1] = Math.round(g * 0.7 + 22 * 0.3);
-    data[o + 2] = Math.round(b * 0.7 + 38 * 0.3);
-    data[o + 3] = 255;
-  }
+}
+
+// 部品を1つずつ描いて主線を付け、本体に重ねる。
+// 重なった部品どうしの境目にも主線が入るので、頭と体などがはっきり分かれて見える
+export function part(main: Ctx, draw: (c: Ctx) => void, opts: FinalizeOptions = {}): void {
+  const { width, height } = main.canvas;
+  const layer = document.createElement("canvas");
+  layer.width = width;
+  layer.height = height;
+  const c = layer.getContext("2d")!;
+  beginPaint();
+  draw(c);
+  const img = c.getImageData(0, 0, width, height);
+  finalizePixels(img.data, width, height, usedColors(), opts);
+  c.putImageData(img, 0, 0);
+  main.drawImage(layer, 0, 0);
+}
+
+// 主線を付けない細部（目・模様など）
+export function detail(main: Ctx, draw: (c: Ctx) => void): void {
+  part(main, draw, { outline: "none" });
 }
