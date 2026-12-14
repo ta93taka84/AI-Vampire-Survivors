@@ -1,24 +1,18 @@
-// ステージ（背景）。草原のタイルと、開始地点を東西に貫く石畳の道。
-// 画像ファイルは使わず、起動時にキャンバスへ一度だけ描いてテクスチャにする。
+// ステージ（背景）。草原のタイルを下地に、区画ごとに自動生成した道と置物を重ねる。
+// 画像ファイルは使わず、キャンバスに描いてテクスチャにする。置物は見た目だけで当たり判定はない。
+// 開始地点から離れるほど 草原 → 森 → 遺跡 と景色が変わる。
 import Phaser from "phaser";
+import { biomeWeights, CHUNK, chunkLayout, chunkOf, hash, seeded } from "./stageLayout";
+import { drawProp, drawRoads } from "./stageProps";
 
 const GRASS_KEY = "stage-grass";
-const ROAD_KEY = "stage-road";
 const GRASS_SIZE = 512; // 小さいと繰り返しの模様が目立つ
-const ROAD_W = 128;
-const ROAD_H = 96; // 道幅（ワールド座標）
+// 木の葉などが区画の外へはみ出しても切れないよう、区画の絵は周りに余白を持たせる
+const PAD = 72;
+const MAX_CHUNKS = 48; // これを超えたら遠い区画の絵から捨てる
 
-// 毎回同じ模様になるよう、乱数は種で固定する
-function seeded(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+// 地域ごとの地面の色合い（草原の絵に掛ける色）
+const GROUND_TINT = { meadow: [255, 255, 255], forest: [170, 195, 165], ruins: [205, 195, 170] } as const;
 
 // タイルの継ぎ目で模様が切れないよう、端をまたぐものは反対側にも描く
 function wrapped(size: number, x: number, y: number, r: number, draw: (x: number, y: number) => void): void {
@@ -114,69 +108,20 @@ function makeGrass(scene: Phaser.Scene): void {
   tex.refresh();
 }
 
-function makeRoad(scene: Phaser.Scene): void {
-  if (scene.textures.exists(ROAD_KEY)) return;
-  const tex = scene.textures.createCanvas(ROAD_KEY, ROAD_W, ROAD_H)!;
-  const c = tex.getContext();
-  const rnd = seeded(11);
-
-  // 目地（石と石のすき間）
-  c.fillStyle = "#3b3529";
-  c.fillRect(0, 0, ROAD_W, ROAD_H);
-
-  // 石を段ごとにずらして並べる。各段の石幅の合計をタイル幅ちょうどにし、
-  // 右端からはみ出した石は左端にも描くことで、タイルの継ぎ目を消す
-  const rowH = 16;
-  for (let row = 0; row * rowH < ROAD_H; row++) {
-    const y = row * rowH;
-    const widths: number[] = [];
-    let total = 0;
-    while (total < ROAD_W) {
-      const w = Math.min(18 + Math.floor(rnd() * 10), ROAD_W - total);
-      if (ROAD_W - total - w < 12) { widths.push(ROAD_W - total); break; } // 細すぎる石を作らない
-      widths.push(w);
-      total += w;
-    }
-    let x = row % 2 ? 11 : 0;
-    for (const w of widths) {
-      const shade = 96 + Math.floor(rnd() * 24); // キャラより目立たないよう少し暗め
-      for (const sx of [x, x - ROAD_W]) {
-        c.fillStyle = `rgb(${shade},${shade - 6},${shade - 18})`;
-        c.beginPath();
-        c.roundRect(sx + 1, y + 1, w - 2, rowH - 2, 4);
-        c.fill();
-        // 上側のハイライトと下側の影で立体感を出す
-        c.fillStyle = "rgba(255,245,220,0.12)";
-        c.fillRect(sx + 3, y + 2, w - 6, 2);
-        c.fillStyle = "rgba(0,0,0,0.18)";
-        c.fillRect(sx + 3, y + rowH - 4, w - 6, 2);
-      }
-      x += w;
-    }
-  }
-  // 道の縁（草との境目）を少し暗く
-  const edge = c.createLinearGradient(0, 0, 0, ROAD_H);
-  edge.addColorStop(0, "rgba(30,40,20,0.5)");
-  edge.addColorStop(0.1, "rgba(0,0,0,0)");
-  edge.addColorStop(0.9, "rgba(0,0,0,0)");
-  edge.addColorStop(1, "rgba(30,40,20,0.5)");
-  c.fillStyle = edge;
-  c.fillRect(0, 0, ROAD_W, ROAD_H);
-  tex.refresh();
-}
+interface ChunkView { key: string; image: Phaser.GameObjects.Image; cx: number; cy: number }
 
 export class Stage {
   private grass: Phaser.GameObjects.TileSprite;
-  private road: Phaser.GameObjects.TileSprite;
+  private chunks = new Map<string, ChunkView>();
 
-  constructor(scene: Phaser.Scene) {
+  constructor(private scene: Phaser.Scene) {
     makeGrass(scene);
-    makeRoad(scene);
     this.grass = scene.add.tileSprite(0, 0, 1, 1, GRASS_KEY).setOrigin(0, 0).setDepth(-10);
-    this.road = scene.add.tileSprite(0, -ROAD_H / 2, 1, ROAD_H, ROAD_KEY).setOrigin(0, 0).setDepth(-9);
+    // 前回のプレイで作った区画の絵が残っていれば消す（シーンの作り直しで画像だけ消えるため）
+    for (const key of scene.textures.getTextureKeys()) if (key.startsWith("chunk:")) scene.textures.remove(key);
   }
 
-  // 見えている範囲（ワールド座標）だけを覆うように毎フレーム合わせる
+  // 見えている範囲（ワールド座標）に合わせて、下地と区画の絵を用意する
   update(left: number, top: number, width: number, height: number): void {
     const x = Math.floor(left) - 1;
     const y = Math.floor(top) - 1;
@@ -184,7 +129,46 @@ export class Stage {
     const h = Math.ceil(height) + 2;
     this.grass.setPosition(x, y).setSize(w, h);
     this.grass.setTilePosition(x, y);
-    this.road.setX(x).setSize(w, ROAD_H);
-    this.road.setTilePosition(x, 0);
+
+    const cxMid = left + width / 2, cyMid = top + height / 2;
+    const bw = biomeWeights(cxMid, cyMid);
+    const tint = [0, 1, 2].map((i) =>
+      Math.round(GROUND_TINT.meadow[i] * bw.meadow + GROUND_TINT.forest[i] * bw.forest + GROUND_TINT.ruins[i] * bw.ruins));
+    this.grass.setTint((tint[0] << 16) | (tint[1] << 8) | tint[2]);
+
+    const a = chunkOf(left - PAD, top - PAD);
+    const b = chunkOf(left + width + PAD, top + height + PAD);
+    for (let cy = a.cy; cy <= b.cy; cy++) {
+      for (let cx = a.cx; cx <= b.cx; cx++) this.ensure(cx, cy);
+    }
+    this.evict(chunkOf(cxMid, cyMid));
+  }
+
+  private ensure(cx: number, cy: number): void {
+    const key = `chunk:${cx},${cy}`;
+    if (this.chunks.has(key)) return;
+    const layout = chunkLayout(cx, cy);
+    const tex = this.scene.textures.createCanvas(key, CHUNK + PAD * 2, CHUNK + PAD * 2)!;
+    const c = tex.getContext();
+    c.translate(PAD, PAD);
+    drawRoads(c, layout.roads, seeded(hash(cx, cy, 33)));
+    for (const p of layout.props) drawProp(c, p);
+    tex.refresh();
+    const image = this.scene.add.image(layout.origin.x - PAD, layout.origin.y - PAD, key)
+      .setOrigin(0, 0)
+      // 下の区画ほど手前に描く（下の区画の木が上の区画へはみ出しても自然に重なる）
+      .setDepth(-9 + cy * 1e-4);
+    this.chunks.set(key, { key, image, cx, cy });
+  }
+
+  private evict(center: { cx: number; cy: number }): void {
+    if (this.chunks.size <= MAX_CHUNKS) return;
+    const far = [...this.chunks.values()].sort((p, q) =>
+      Math.hypot(q.cx - center.cx, q.cy - center.cy) - Math.hypot(p.cx - center.cx, p.cy - center.cy));
+    for (const v of far.slice(0, this.chunks.size - MAX_CHUNKS)) {
+      v.image.destroy();
+      this.scene.textures.remove(v.key);
+      this.chunks.delete(v.key);
+    }
   }
 }
