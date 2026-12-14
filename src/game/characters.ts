@@ -1,16 +1,19 @@
 // 主人公と敵の絵を表示する。敵は数百体になるので、画像を使い回す（プール）。
 // 当たり判定は今までどおり円のまま（見た目だけの変更）。
+// 絵は1体1枚。歩きは小さな跳ね、スライムは伸び縮み、コウモリは上下動と羽ばたきで見せる。
 import Phaser from "phaser";
 import { ENEMY, PLAYER } from "../config";
-import {
-  ANIM_FPS, ENEMY_SPRITES, FOOT_MARGIN, frameKey, IDLE_FPS, IDLE_FRAMES, makeSprites, PLAYER_SPRITE, SPRITE_SCALE, SPRITE_SIZE, WALK_FRAMES,
-} from "./sprites";
+import { ENEMY_SPRITES, FOOT_MARGIN, makeSprites, PLAYER_SPRITE, type SpriteName, SPRITE_SCALE, SPRITE_SIZE, spriteKey } from "./sprites";
 import type { Enemy } from "./types";
 
-// 絵の足元を当たり判定の円の下端あたりに合わせる
-const HALF = (SPRITE_SIZE * SPRITE_SCALE) / 2 - FOOT_MARGIN * SPRITE_SCALE;
+// 絵の足元を当たり判定の円の下端に合わせるため、基準点を足元に置く
+const ORIGIN_Y = (SPRITE_SIZE - FOOT_MARGIN) / SPRITE_SIZE;
+const PX = SPRITE_SCALE; // 1マスの大きさ。跳ねはマス単位で動かしてドットを崩さない
 const BURN_TINT = 0xffa070;
 const SLOW_TINT = 0x9ab8ff;
+// 1秒あたりの歩数（跳ねる回数）
+const STEP_RATE: Record<SpriteName, number> = { mage: 4, slime: 0, bat: 0, goblin: 5, skeleton: 4, knight: 3 };
+const BAT_HEIGHT = 7 * PX; // コウモリは地面から浮かせる
 
 export class CharacterLayer {
   private shadows: Phaser.GameObjects.Graphics;
@@ -20,28 +23,23 @@ export class CharacterLayer {
   constructor(private scene: Phaser.Scene) {
     makeSprites(scene);
     this.shadows = scene.add.graphics().setDepth(-2);
-    this.player = scene.add.image(0, 0, frameKey(PLAYER_SPRITE, "idle", 0)).setScale(SPRITE_SCALE);
+    this.player = scene.add.image(0, 0, spriteKey(PLAYER_SPRITE)).setScale(SPRITE_SCALE).setOrigin(0.5, ORIGIN_Y);
   }
 
   draw(time: number, player: { x: number; y: number }, moving: boolean, facingLeft: boolean, enemies: Enemy[]): void {
     const sh = this.shadows;
     sh.clear();
-    sh.fillStyle(0x0a1405, 0.3);
+    sh.fillStyle(0x0a1405, 0.35);
 
-    // 主人公：歩いているときは歩き、止まっているときは呼吸
-    const key = moving
-      ? frameKey(PLAYER_SPRITE, "walk", Math.floor(time * ANIM_FPS[PLAYER_SPRITE]) % WALK_FRAMES)
-      : frameKey(PLAYER_SPRITE, "idle", Math.floor(time * IDLE_FPS) % IDLE_FRAMES);
-    this.player
-      .setTexture(key)
-      .setPosition(player.x, player.y + PLAYER.radius - HALF)
-      .setFlipX(facingLeft)
-      .setDepth(depthOf(player.y));
-    sh.fillEllipse(player.x, player.y + PLAYER.radius - 2, 32, 9);
+    // 主人公：歩いているときだけ小さく跳ねる
+    const feet = player.y + PLAYER.radius;
+    const hop = moving ? hopOf(time, STEP_RATE.mage, 0) : 0;
+    this.player.setPosition(player.x, feet - hop).setFlipX(facingLeft).setDepth(depthOf(player.y));
+    sh.fillEllipse(player.x, feet - 1, 30, 8);
 
     // 敵：足りない分だけ画像を足し、余った分は隠す
     while (this.pool.length < enemies.length) {
-      this.pool.push(this.scene.add.image(0, 0, frameKey(ENEMY_SPRITES[0], "walk", 0)).setScale(SPRITE_SCALE));
+      this.pool.push(this.scene.add.image(0, 0, spriteKey(ENEMY_SPRITES[0])).setOrigin(0.5, ORIGIN_Y));
     }
     for (let i = 0; i < this.pool.length; i++) {
       const img = this.pool[i];
@@ -51,22 +49,42 @@ export class CharacterLayer {
         continue;
       }
       const name = ENEMY_SPRITES[e.kind];
-      const frame = Math.floor(time * ANIM_FPS[name] + e.phase * WALK_FRAMES) % WALK_FRAMES;
+      const t = time + e.phase * 10;
+      const ex = e.x;
+      const ey = e.y + ENEMY.radius;
+      let sx = SPRITE_SCALE, sy = SPRITE_SCALE, lift = 0;
+      if (name === "slime") {
+        // 伸び縮み（足元を基準に、縦に伸びると横は細る）
+        const s = Math.sin(t * 5);
+        sx *= 1 - 0.06 * s;
+        sy *= 1 + 0.08 * s;
+      } else if (name === "bat") {
+        // 浮いて上下し、翼を縮めて羽ばたく
+        lift = BAT_HEIGHT + Math.round(Math.sin(t * 4) * 2) * PX;
+        sx *= 1 - 0.18 * Math.abs(Math.sin(t * 9));
+      } else {
+        lift = hopOf(t, STEP_RATE[name], 0);
+      }
       img
         .setVisible(true)
-        .setTexture(frameKey(name, "walk", frame))
-        .setPosition(e.x, e.y + ENEMY.radius - HALF)
+        .setTexture(spriteKey(name))
+        .setScale(sx, sy)
+        .setPosition(ex, ey - lift)
         .setFlipX(player.x < e.x) // 主人公の方を向く
         .setDepth(depthOf(e.y));
       if (e.hitFlash > 0) img.setTintFill(0xffffff);
       else if (e.burnTimer > 0) img.setTint(BURN_TINT);
       else if (e.slowTimer > 0) img.setTint(SLOW_TINT);
       else img.clearTint();
-      // コウモリは飛んでいるので影を小さく離す
-      if (name === "bat") sh.fillEllipse(e.x, e.y + ENEMY.radius + 6, 22, 6);
-      else sh.fillEllipse(e.x, e.y + ENEMY.radius - 2, name === "slime" ? 40 : 32, 9);
+      if (name === "bat") sh.fillEllipse(ex, ey - 1, 26, 6);
+      else sh.fillEllipse(ex, ey - 1, name === "slime" ? 60 : 30, 8);
     }
   }
+}
+
+// 歩きの跳ね：1歩ごとに1マス浮く
+function hopOf(time: number, stepsPerSec: number, offset: number): number {
+  return Math.floor(time * stepsPerSec * 2 + offset) % 2 === 1 ? PX : 0;
 }
 
 // 下にいるものほど手前に描く。武器のエフェクト（深さ0）より奥、ステージ（-9）より手前
