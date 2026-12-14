@@ -1,6 +1,6 @@
 // 主人公と敵の絵を表示する。敵は数百体になるので、画像を使い回す（プール）。
 // 当たり判定は今までどおり円のまま（見た目だけの変更）。
-// 絵は1体1枚。歩きは小さな跳ね、スライムは伸び縮み、コウモリは上下動と羽ばたきで見せる。
+// 歩きは小さな跳ね。スライムの伸び縮みとコウモリの羽ばたきは別の絵（コマ）を切り替える（拡大率は全員同じ整数倍のまま）。
 import Phaser from "phaser";
 import { PLAYER } from "../config";
 import { ENEMY_SPRITES, FOOT_MARGIN, makeSprites, PLAYER_SPRITE, sizeOf, type SpriteName, SPRITE_SCALE, SPRITE_SIZE, spriteKey } from "./sprites";
@@ -13,6 +13,9 @@ const BURN_TINT = 0xffa070;
 const SLOW_TINT = 0x9ab8ff;
 // 1秒あたりの歩数（跳ねる回数）
 const STEP_RATE: Record<SpriteName, number> = { mage: 4, slime: 0, bat: 0, goblin: 5, skeleton: 4, knight: 3, ogre: 2, lich: 0, dragon: 1.5 };
+// コマの順番（1秒あたりのコマ数）。スライム：通常→つぶれ→通常→伸び、コウモリ：水平→上げ→水平→下げ
+const FRAME_ORDER = [0, 1, 0, 2];
+const FRAME_RATE: Partial<Record<SpriteName, number>> = { slime: 6, bat: 12 };
 const FLOAT_HEIGHT = 7 * PX; // コウモリと死霊の魔術師は地面から浮かせる（大きさの倍率を掛ける）
 
 export class CharacterLayer {
@@ -54,18 +57,15 @@ export class CharacterLayer {
       const ex = e.x;
       const ey = e.y + e.radius;
       // 表示は全員同じ整数倍。大きさの違いはマス目の大きさ（sizeOf）で出す
-      const base = SPRITE_SCALE;
-      let sx = base, sy = base, lift = 0;
+      let lift = 0;
       const unit = PX * e.size; // 動かす量も大きさに合わせる
+      const rate = FRAME_RATE[name];
+      const frame = rate ? FRAME_ORDER[Math.floor(t * rate) % FRAME_ORDER.length] : 0;
       if (name === "slime") {
-        // 伸び縮み（足元を基準に、縦に伸びると横は細る）
-        const s = Math.sin(t * 5);
-        sx *= 1 - 0.06 * s;
-        sy *= 1 + 0.08 * s;
+        // 伸び縮みはコマで見せる（足元は動かさない）
       } else if (name === "bat") {
-        // 浮いて上下し、翼を縮めて羽ばたく
+        // 浮いて上下し、羽ばたきはコマで見せる
         lift = FLOAT_HEIGHT * e.size + Math.round(Math.sin(t * 4) * 2) * unit;
-        sx *= 1 - 0.18 * Math.abs(Math.sin(t * 9));
       } else if (name === "lich") {
         // ゆっくり浮き沈みする
         lift = FLOAT_HEIGHT * e.size + Math.round(Math.sin(t * 1.5) * 2) * unit;
@@ -74,8 +74,8 @@ export class CharacterLayer {
       }
       img
         .setVisible(true)
-        .setTexture(spriteKey(name))
-        .setScale(sx, sy)
+        .setTexture(spriteKey(name, frame))
+        .setScale(SPRITE_SCALE)
         .setOrigin(0.5, (n - FOOT_MARGIN) / n)
         .setPosition(ex, ey - lift)
         .setFlipX(player.x < e.x) // 主人公の方を向く

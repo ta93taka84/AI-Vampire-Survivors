@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BOSSES, ENEMY_KINDS } from "../src/config";
-import { ALL_SPRITES, ART, ENEMY_SPRITES, gridOf, sizeOf, SPRITE_SCALE, SPRITE_SIZE } from "../src/game/sprites";
+import { ALL_SPRITES, ART, ENEMY_SPRITES, frameCount, gridOf, sizeOf, SPRITE_SCALE, SPRITE_SIZE } from "../src/game/sprites";
 
 describe("ドット絵", () => {
 
@@ -31,12 +31,20 @@ describe("ドット絵", () => {
     for (const name of ALL_SPRITES) {
       const art = ART[name];
       if (!art) continue;
-      const grid = gridOf(name);
-      expect(grid).toHaveLength(sizeOf(name));
-      for (const row of grid) expect(row).toHaveLength(sizeOf(name));
-      const used = new Set(grid.join("").replaceAll(".", ""));
-      for (const ch of used) expect(art.palette[ch], `${name} の "${ch}"`).toBeDefined();
+      for (let f = 0; f < frameCount(name); f++) {
+        const grid = gridOf(name, f);
+        expect(grid).toHaveLength(sizeOf(name));
+        for (const row of grid) expect(row, `${name} のコマ${f}`).toHaveLength(sizeOf(name));
+        const used = new Set(grid.join("").replaceAll(".", ""));
+        for (const ch of used) expect(art.palette[ch], `${name} のコマ${f} の "${ch}"`).toBeDefined();
+      }
       expect(Object.keys(art.palette).length).toBeLessThanOrEqual(16);
     }
+  });
+
+  it("全キャラに絵があり、スライムとコウモリは伸び縮み・羽ばたきの3コマを持つ", () => {
+    for (const name of ALL_SPRITES) expect(ART[name], name).toBeDefined();
+    expect(frameCount("slime")).toBe(3);
+    expect(frameCount("bat")).toBe(3);
   });
 });
