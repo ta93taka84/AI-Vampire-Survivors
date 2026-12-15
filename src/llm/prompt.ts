@@ -30,6 +30,8 @@ Reply with ONLY one JSON object with exactly these fields:
 - "pierce": integer 0 to 8 (how many extra enemies a projectile passes through).
 - "area": number 0.5 to 3.0 (size multiplier).
 - "onHit": array of 0 to 2 of ${ON_HIT.join(" | ")}.
+    lifesteal = heals the player by part of the damage dealt (suits vampiric, draining, absorbing things);
+    regen = slowly heals the player while the weapon is held (suits healing, blessing, life and nature things).
 
 Choose numbers that express the concept's character (a machine gun: low damage, short cooldown, high count; a meteor: high damage, long cooldown, large area).
 Also let the overall size of the numbers express how mighty the concept is: humble, everyday things (a twig, a pebble, a spoon)

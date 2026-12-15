@@ -3,7 +3,8 @@
 
 export const ARCHETYPES = ["projectile", "orbit", "aura", "beam", "area"] as const;
 export const ELEMENTS = ["fire", "ice", "thunder", "poison", "holy", "none"] as const;
-export const ON_HIT = ["slow", "burn", "chain", "split", "knockback"] as const;
+// 効果。lifesteal（吸血）は命中で回復、regen（自動回復）は持っている間ずっと回復する（命中とは無関係）
+export const ON_HIT = ["slow", "burn", "chain", "split", "knockback", "lifesteal", "regen"] as const;
 export const STAT_KEYS = ["damage", "cooldown", "count", "speed", "pierce", "area"] as const;
 
 export type Archetype = (typeof ARCHETYPES)[number];

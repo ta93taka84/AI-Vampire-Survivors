@@ -30,6 +30,7 @@ export class GameScene extends Phaser.Scene {
   private g!: Phaser.GameObjects.Graphics;
 
   private player = { x: 0, y: 0, hp: PLAYER.maxHp };
+  private healBudget = EFFECTS.healCapPerSec; // 回復の上限（毎秒この量まで貯まり、回復で減る）
   private enemies: Enemy[] = [];
   private gems: Gem[] = [];
   private weapons: Weapon[] = [];
@@ -59,6 +60,7 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     this.player = { x: 0, y: 0, hp: PLAYER.maxHp };
+    this.healBudget = EFFECTS.healCapPerSec;
     this.enemies = [];
     this.gems = [];
     this.weapons = [createWeapon(STARTER_WEAPON)];
@@ -156,6 +158,11 @@ export class GameScene extends Phaser.Scene {
       if (dx * dx + dy * dy < (PLAYER.radius + e.radius) ** 2) p.hp -= e.contactDps * dt;
     }
     this.separateEnemies();
+
+    // 自動回復（効果を持つ武器の数だけ）
+    this.healBudget = Math.min(EFFECTS.healCapPerSec, this.healBudget + EFFECTS.healCapPerSec * dt);
+    const regens = this.weapons.filter((w) => w.spec.onHit.includes("regen")).length;
+    if (regens > 0) this.heal(EFFECTS.regenPerSec * regens * dt);
 
     // 武器
     for (const w of this.weapons) w.update(dt, this.ctx);
@@ -290,7 +297,9 @@ export class GameScene extends Phaser.Scene {
       e.x += (dx / d) * kb;
       e.y += (dy / d) * kb;
     }
+    const hpBefore = e.hp;
     const killed = this.damageEnemy(e, dmg, true, w);
+    if (fx.includes("lifesteal")) this.heal(Math.min(dmg, Math.max(0, hpBefore)) * EFFECTS.lifestealRatio);
 
     if (fx.includes("chain")) {
       // 近くの別の敵1体に連鎖（連鎖先ではさらに連鎖しない）
@@ -310,6 +319,15 @@ export class GameScene extends Phaser.Scene {
         });
       }
     }
+  }
+
+  // 主人公の回復。最大 HP と毎秒の上限を超えない
+  private heal(amount: number): void {
+    const p = this.player;
+    const v = Math.min(amount, this.healBudget, PLAYER.maxHp - p.hp);
+    if (v <= 0) return;
+    p.hp += v;
+    this.healBudget -= v;
   }
 
   // 戻り値：この一撃で倒したかどうか。flash=false（燃焼の継続ダメージ）は数字を出さない

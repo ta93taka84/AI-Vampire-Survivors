@@ -76,6 +76,9 @@ export const EFFECTS = {
   chainRatio: 0.5,
   splitCount: 2,
   splitRatio: 0.4,
+  lifestealRatio: 0.03, // 吸血：与えたダメージのうち HP に戻る割合
+  regenPerSec: 0.5, // 自動回復：その効果を持つ武器1つあたりの毎秒の回復量
+  healCapPerSec: 5, // 吸血と自動回復を合わせた、毎秒の回復量の上限
 };
 
 // 見えるワールドの広さ。これより画面が小さいとカメラを引く（スマホ対策）

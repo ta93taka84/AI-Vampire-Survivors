@@ -113,7 +113,7 @@ describe("モック生成器", () => {
     expect(await generateWeapon("炎の鞭")).toEqual({
       key: "w_88a4ffc0", name: "炎の鞭", description: "「炎の鞭」から生まれた周回の武器",
       archetype: "orbit", element: "none",
-      damage: 23.97, cooldown: 2.54, count: 3, speed: 276.4, pierce: 0, area: 2.12, onHit: [],
+      damage: 16.24, cooldown: 3.12, count: 3, speed: 418.45, pierce: 0, area: 0.69, onHit: ["chain"],
     });
   });
 
