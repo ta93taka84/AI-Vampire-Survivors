@@ -4,7 +4,7 @@ import { starterWeapon } from "../src/weapons/generator";
 import { LIMITS, parseCommands } from "../src/weapons/script/api";
 import { LIBRARY, STARTER } from "../src/weapons/script/library";
 import { loadSandbox, ScriptBox } from "../src/weapons/script/sandbox";
-import { measure, runSim, targetOf } from "../src/weapons/script/sim";
+import { measure, runSim, SCALE_RANGE, targetOf } from "../src/weapons/script/sim";
 import type { SimReport } from "../src/weapons/script/sim";
 
 beforeAll(async () => {
@@ -97,7 +97,7 @@ describe("試しの戦闘と強さの合わせ込み", () => {
         const m = measure(w.code, w.cooldown, tier);
         expect(m.ok, `${w.name} ${tier} ${m.ok ? "" : m.error}`).toBe(true);
         if (!m.ok) continue;
-        if (m.scale >= 20) continue; // 祈りなど、ダメージの少ない支援の武器
+        if (m.scale >= SCALE_RANGE.max) continue; // 祈りなど、ダメージの少ない支援の武器
         // 倒した時に弾ける武器などは倍率と強さが段差になるので、幅を持たせる
         expect(Math.abs(total(m.report) - targetOf(tier)) / targetOf(tier), `${w.name} ${tier}`).toBeLessThan(0.45);
       }
@@ -135,7 +135,7 @@ describe("試しの戦闘と強さの合わせ込み", () => {
   });
 
   it("代償（HP を払う）は強さに足される", () => {
-    const base = `weapon.fire = function (g) { var e = g.enemies(1)[0]; if (e) g.shot({ toward: e.id, speed: 400, damage: 1 }); };`;
+    const base = `weapon.fire = function (g) { var es = g.enemies(3); for (var i = 0; i < es.length; i++) g.shot({ toward: es[i].id, speed: 400, pierce: 2, damage: 1 }); };`;
     const paid = base.replace("weapon.fire = function (g) {", "weapon.fire = function (g) { g.pay(3);");
     const a = measure(base, 1, 0);
     const b = measure(paid, 1, 0);
@@ -169,7 +169,7 @@ describe("耐久（壊れたコードでもゲームは壊れない）", () => {
       expect(typeof r.ok).toBe("boolean");
       if (r.ok) {
         expect(r.weapon.scale).toBeGreaterThan(0);
-        expect(r.weapon.scale).toBeLessThanOrEqual(20);
+        expect(r.weapon.scale).toBeLessThanOrEqual(SCALE_RANGE.max);
       } else expect(r.error.length).toBeGreaterThan(0);
     });
   }

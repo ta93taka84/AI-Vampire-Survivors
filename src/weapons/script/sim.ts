@@ -26,7 +26,8 @@ export const SIM = {
 // 強さの目標（10秒で与える「ダメージ換算」の合計。基準ダメージ BASE_DAMAGE のとき）。
 // tier 0 → low、tier 1 → high。旧方式の武器（強さの下限 1.2・上限 2.6）を同じ試しの戦闘で測った中央値 1339・9960 に合わせた（2026-12-16、モックの言葉28個）
 export const TARGET = { low: 1350, high: 10000 };
-export const SCALE_RANGE = { min: 0.05, max: 20 };
+// 上限は 8 倍（1発しか撃たない武器が一撃で敵を倒しすぎないように。2026-12-16 の実データで 20 倍に張り付く武器があった）
+export const SCALE_RANGE = { min: 0.05, max: 8 };
 const OVERPOWER = 1.0; // 状態・回復だけで目標を超えたら不合格（ダメージの倍率では弱められない）
 // 止める・動かす効果の量の上限（敵×秒、10秒間）。段階によらない。近くの敵をずっと止め続ける武器は無敵になるため
 export const CONTROL_CAP = 120;

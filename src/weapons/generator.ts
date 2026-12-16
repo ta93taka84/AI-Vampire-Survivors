@@ -117,6 +117,7 @@ export async function generateWeapon(
   input: string, deps: GeneratorDeps, opts: GenerateOptions = {},
 ): Promise<GenerateResult> {
   const norm = normalizeForCache(input);
+  const started = Date.now();
 
   if (!opts.bypassCache) {
     const hit = await deps.store.getInput(norm);
@@ -137,9 +138,12 @@ export async function generateWeapon(
   });
 
   let retry: { code: string; error: string } | undefined;
+  const claudeMs: number[] = []; // Claude の応答にかかった時間（1回ごと）。モデルの段階を決める材料として保存する
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt === 1 && !slot()) return fail("rate_limited", retry?.error, true);
+    const t0 = Date.now();
     const ans = await askClaude(deps.sample, buildWeaponPrompt(input, retry), opts.signal, !opts.bypassCache && attempt === 0);
+    claudeMs.push(Date.now() - t0);
     if ("reason" in ans) return fail(ans.reason, retry?.error, attempt === 1);
     if (isInappropriate(ans.raw)) return fail("inappropriate");
 
@@ -173,6 +177,7 @@ export async function generateWeapon(
       await deps.store.setKey(parsed.key, r.weapon.spec, {
         firstInput: norm, tier, might: parsed.might, luck, scale: r.weapon.scale, retried: attempt === 1,
         firstError: retry?.error ?? null, createdAt: Date.now(),
+        modelTier: LLM.modelTier, claudeMs, totalMs: Date.now() - started,
       });
       await deps.store.setInput(norm, r.weapon.spec);
     }

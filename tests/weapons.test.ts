@@ -126,6 +126,21 @@ describe("Claude での生成", () => {
     expect(await store.getKey("fire_whip")).toMatchObject({ code: GOOD_CODE, tier: tierOf(3, 0.5) });
   });
 
+  it("Claude の応答時間とモデルの段階を保存する", async () => {
+    const metas: Record<string, unknown>[] = [];
+    class Spy extends MemoryStore {
+      override async setKey(key: string, spec: Parameters<MemoryStore["setKey"]>[1], meta: Record<string, unknown>) {
+        metas.push(meta);
+        await super.setKey(key, spec);
+      }
+    }
+    const { sample } = fakeSample((_i, _o, n) => (n === 1 ? reply({ code: "weapon.fire = function (g) {};" }) : reply()));
+    await generateWeapon("炎の鞭", { sample, store: new Spy() });
+    expect(metas[0]).toMatchObject({ modelTier: LLM.modelTier, retried: true });
+    expect((metas[0].claudeMs as number[]).length).toBe(2); // 作り直しの分も1回ずつ
+    expect(metas[0].totalMs).toBeGreaterThanOrEqual(0);
+  });
+
   it("同じ言葉（正規化後）は2回目以降 Claude を呼ばない", async () => {
     const { sample, calls } = fakeSample(() => reply());
     const store = new MemoryStore();
@@ -253,7 +268,7 @@ describe("プロンプト（インジェクション対策）", () => {
     expect(Math.abs(total - targetOf(a.weapon.spec.tier)) / targetOf(a.weapon.spec.tier)).toBeLessThan(0.3);
     expect(a.weapon.scale).toBeLessThan(1);
     // 一番下げても収まらない量なら不合格（作り直し → 代わりの武器）
-    const b = await generateWeapon("more power", { sample: fakeSample(() => reply({ key: "b", code: strong })).sample, store: new MemoryStore() });
+    const b = await generateWeapon("more power", { sample: fakeSample(() => reply({ key: "b", code: strong })).sample, store: new MemoryStore(), random: () => 0 });
     expect(b).toMatchObject({ source: "fallback", reason: "invalid" });
     expect(b.error).toMatch(/多すぎる/);
   });

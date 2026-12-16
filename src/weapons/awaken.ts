@@ -2,7 +2,7 @@ import { buildAwakenPrompt } from "../llm/prompt";
 import type { SampleFn } from "../llm/runtime";
 import { forge } from "./balance";
 import type { ReadyWeapon } from "./balance";
-import { askClaude, takeRateSlot } from "./generator";
+import { askClaude, LLM, takeRateSlot } from "./generator";
 import type { FallbackReason } from "./generator";
 import { fnv1a, hasJapanese, normalizeForCache } from "./mock";
 import { DESCRIPTION_MAX, EFFECT_MAX, NAME_MAX } from "./schema";
@@ -85,9 +85,13 @@ export async function generateAwakening(
   if (!deps.sample) return fallbackResult(w, "mock");
 
   let retry: { code: string; error: string } | undefined;
+  const started = Date.now();
+  const claudeMs: number[] = []; // Claude の応答にかかった時間（1回ごと）
   for (let attempt = 0; attempt < 2; attempt++) {
     if (!takeRateSlot(Date.now())) return fallbackResult(w, "fallback", "rate_limited", retry?.error);
+    const t0 = Date.now();
     const ans = await askClaude(deps.sample, buildAwakenPrompt(w.spec, retry), signal, attempt === 0);
+    claudeMs.push(Date.now() - t0);
     if ("reason" in ans) return fallbackResult(w, "fallback", ans.reason, retry?.error);
     if ((ans.raw as Record<string, unknown> | null)?.inappropriate === true) return fallbackResult(w, "fallback", "inappropriate");
     const awakening = validateAwakening(ans.raw);
@@ -101,7 +105,9 @@ export async function generateAwakening(
       retry = { code: awakening.code, error: r.ok ? "不明" : r.error };
       continue;
     }
-    await deps.store.setAwaken(id, { ...awakening });
+    await deps.store.setAwaken(id, {
+      ...awakening, modelTier: LLM.modelTier, claudeMs, totalMs: Date.now() - started, retried: attempt === 1, createdAt: Date.now(),
+    });
     return { weapon, awakening, source: "llm" };
   }
   return fallbackResult(w, "fallback", "invalid", retry?.error);
