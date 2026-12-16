@@ -81,8 +81,8 @@ export class CharacterLayer {
         .setFlipX(player.x < e.x) // 主人公の方を向く
         .setDepth(depthOf(e.y));
       if (e.hitFlash > 0) img.setTintFill(0xffffff);
-      else if (e.burnTimer > 0) img.setTint(BURN_TINT);
-      else if (e.slowTimer > 0) img.setTint(SLOW_TINT);
+      else if (e.marks.some((m) => m.kind === "dot")) img.setTint(BURN_TINT);
+      else if (e.marks.some((m) => m.kind === "slow" || m.kind === "stop")) img.setTint(SLOW_TINT);
       else img.clearTint();
       const w = e.radius * (name === "slime" ? 5.4 : name === "bat" || name === "lich" ? 2.4 : 2.8);
       sh.fillEllipse(ex, ey - 1, w, e.radius * 0.75);

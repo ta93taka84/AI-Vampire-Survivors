@@ -1,70 +1,56 @@
-// LLM（とモック）が返す武器 JSON のスキーマと検証。
-// ここを通らないものはゲームに入れない。
-
-export const ARCHETYPES = ["projectile", "orbit", "aura", "beam", "area"] as const;
-export const ELEMENTS = ["fire", "ice", "thunder", "poison", "holy", "none"] as const;
-// 効果。lifesteal（吸血）は命中で回復、regen（自動回復）は持っている間ずっと回復する（命中とは無関係）
-export const ON_HIT = ["slow", "burn", "chain", "split", "knockback", "lifesteal", "regen"] as const;
-export const STAT_KEYS = ["damage", "cooldown", "count", "speed", "pierce", "area"] as const;
-
-export type Archetype = (typeof ARCHETYPES)[number];
-export type Element = (typeof ELEMENTS)[number];
-export type OnHit = (typeof ON_HIT)[number];
-export type StatKey = (typeof STAT_KEYS)[number];
+// LLM（とモック・共有DB）から来る武器データの形と検証（第2版：武器ごとに Claude が書くコード）。
+// ここを通らないものはゲームに入れない。コードの中身は箱（script/sandbox.ts）と試しの戦闘（script/sim.ts）で確かめる。
+import { LIMITS } from "./script/api";
 
 export interface WeaponSpec {
-  key: string; // 意味を英語で表した正規化キー（例: fire_whip）
+  key: string; // 意味を英語で表した正規化キー（例: fire_whip）。同じキーの武器は同じコードと強さを使う
   name: string;
-  description: string;
-  archetype: Archetype;
-  element: Element;
-  damage: number;
-  cooldown: number;
-  count: number;
-  speed: number;
-  pierce: number;
-  area: number;
-  onHit: OnHit[];
+  description: string; // 雰囲気の説明
+  effect: string; // 何が起きるかの説明（画面に出す）
+  color: string; // "#rrggbb"
+  glyph: string; // 武器の字（1〜2文字、空でもよい）
+  cooldown: number; // fire の間隔（秒、レベル1）
+  might: number; // 1〜5：言葉そのものの強さ（Claude の見立て）
+  code: string; // 武器のコード（weapon.fire = function (g) {...} など）
+  tier?: number; // 0〜1：強さの段階（言葉の分と運の分の半々）。生成時に決まり、共有DBに保存される
 }
 
 export const NAME_MAX = 24;
 export const DESCRIPTION_MAX = 80;
-export const MAX_ON_HIT = 2;
+export const EFFECT_MAX = 60;
+export const GLYPH_MAX = 2;
 
-const isOneOf = <T extends string>(list: readonly T[], v: unknown): v is T =>
-  typeof v === "string" && (list as readonly string[]).includes(v);
-
-const cleanText = (v: unknown, max: number): string | null => {
+const clean = (v: unknown, max: number): string | null => {
   if (typeof v !== "string") return null;
   const s = v.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim();
   return s.length === 0 ? null : Array.from(s).slice(0, max).join("");
 };
+const fin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export function sanitizeKey(v: string): string {
   return v.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
 }
 
-// 構造と型だけを検証する。数値の範囲はここでは見ない（balance.ts で必ず制限する）。
-// 不正なら null を返す（呼び出し側で代替武器にする）。
+// 形と型を検証し、数値は範囲に丸める。不正なら null（呼び出し側で代わりの武器にする）
 export function validateSpec(raw: unknown): WeaponSpec | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
-
-  const name = cleanText(r.name, NAME_MAX);
-  const description = cleanText(r.description, DESCRIPTION_MAX);
+  const name = clean(r.name, NAME_MAX);
+  const description = clean(r.description, DESCRIPTION_MAX);
+  const effect = clean(r.effect, EFFECT_MAX);
   const key = typeof r.key === "string" ? sanitizeKey(r.key) : "";
-  if (!name || !description || !key) return null;
-  if (!isOneOf(ARCHETYPES, r.archetype) || !isOneOf(ELEMENTS, r.element)) return null;
-
-  const stats = {} as Record<StatKey, number>;
-  for (const k of STAT_KEYS) {
-    const v = r[k];
-    if (typeof v !== "number" || !Number.isFinite(v)) return null;
-    stats[k] = v;
-  }
-
-  if (!Array.isArray(r.onHit) || !r.onHit.every((e) => isOneOf(ON_HIT, e))) return null;
-  const onHit = [...new Set(r.onHit as OnHit[])].slice(0, MAX_ON_HIT);
-
-  return { key, name, description, archetype: r.archetype, element: r.element, ...stats, onHit };
+  if (!name || !description || !effect || !key) return null;
+  if (typeof r.code !== "string" || r.code.trim() === "" || r.code.length > LIMITS.codeChars) return null;
+  if (!fin(r.cooldown) || !fin(r.might)) return null;
+  const color = typeof r.color === "string" && /^#[0-9a-fA-F]{6}$/.test(r.color) ? r.color.toLowerCase() : "#ffffff";
+  const glyph = typeof r.glyph === "string" ? Array.from(r.glyph.replace(/\s/g, "")).slice(0, GLYPH_MAX).join("") : "";
+  const spec: WeaponSpec = {
+    key, name, description, effect, color, glyph,
+    cooldown: Math.round(clamp(r.cooldown, LIMITS.minCooldown, LIMITS.maxCooldown) * 100) / 100,
+    might: Math.round(clamp(r.might, 1, 5)),
+    code: r.code,
+  };
+  if (fin(r.tier)) spec.tier = clamp(r.tier, 0, 1);
+  return spec;
 }

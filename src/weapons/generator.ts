@@ -1,19 +1,21 @@
 import { buildWeaponPrompt } from "../llm/prompt";
 import type { SampleFn } from "../llm/runtime";
-import { balance, balanceTo, powerOf, rollPower } from "./balance";
-import { mockWeaponJson, normalizeForCache, prefersJapanese } from "./mock";
+import { forge, tierOf } from "./balance";
+import type { ReadyWeapon } from "./balance";
+import { mockLuck, mockWeapon, normalizeForCache, prefersJapanese } from "./mock";
 import { validateSpec } from "./schema";
 import type { WeaponSpec } from "./schema";
+import { STARTER } from "./script/library";
 import type { WeaponStore } from "./store";
 
-// 言葉 → 武器。
+// 言葉 → 武器（Claude が書くコード）。
 // LLM が使えるときは LLM、使えないとき（ローカル実行など）はモック。
-// LLM の失敗・タイムアウト・不適切判定・回数超過では、入力から決定的に作る代替武器を返す。
+// コードは箱で動かして試しの戦闘で測る。だめなら理由を添えて1回だけ作り直してもらい、それでもだめなら代わりの武器にする。
 
 export const LLM = {
-  modelTier: "quick" as const, // 速さ優先。品質を上げるなら "default"
-  timeoutMs: 20000,
-  rateLimit: { max: 12, windowMs: 60000 }, // このページから1分あたり最大12回
+  modelTier: "quick" as const, // 速さ優先。品質を上げるなら "default"（実測して決める）
+  timeoutMs: 30000, // コードを書く分、旧版（数値だけ）より長く待つ
+  rateLimit: { max: 12, windowMs: 60000 }, // このページから1分あたり最大12回（作り直しも1回に数える）
 };
 
 export type WeaponSource = "llm" | "cache" | "mock" | "fallback";
@@ -22,11 +24,12 @@ export type FallbackReason =
   | "timeout" | "skipped" | "rate_limited" | "invalid" | "inappropriate" | "not_granted" | "error";
 
 export interface GenerateResult {
-  spec: WeaponSpec;
+  weapon: ReadyWeapon;
   source: WeaponSource;
   reason?: FallbackReason;
-  rawPower?: number; // 予算で縮める前の強さ（範囲制限のみ）。偏りテスト用
-  sharedKey?: boolean; // 正規化キーが既存武器と一致し、その性能を使った
+  sharedKey?: boolean; // 正規化キーが既存武器と一致し、その武器を使った
+  retried?: boolean; // 1回目が不合格で作り直した
+  error?: string; // 不合格の理由（代わりの武器になったとき・作り直したとき）
 }
 
 export interface GeneratorDeps {
@@ -37,7 +40,7 @@ export interface GeneratorDeps {
 
 export interface GenerateOptions {
   signal?: AbortSignal; // スキップボタン
-  bypassCache?: boolean; // 偏りテスト用：キャッシュを読まず書かず、LLM の素の出力を見る
+  bypassCache?: boolean; // 偏りテスト用：キャッシュを読まず書かず、LLM の素の出力を見る（運は 0.5 に固定）
   noRateLimit?: boolean; // 偏りテスト用（ボタン操作での明示的な実行のみ）
 }
 
@@ -54,49 +57,39 @@ export function resetRateLimit(): void {
   recentCalls.length = 0;
 }
 
-// 代替武器。不適切判定のときは入力をそのまま名前にしない。
-export function fallbackWeapon(input: string, hideName = false): WeaponSpec {
-  const spec = validateSpec(mockWeaponJson(input)) ?? STARTER_WEAPON;
-  if (!hideName) return balance(spec);
-  const ja = prefersJapanese(input);
-  return balance({
-    ...spec,
-    name: ja ? "名もなき武器" : "Nameless Weapon",
-    description: ja ? "言葉にならない力を宿した武器" : "A weapon of unspoken power",
-  });
+// 開始時から持っている武器。手書きで信用できるので測らず、倍率 1（旧版のマジックボルトと同じくらい）で使う
+export function starterWeapon(): ReadyWeapon {
+  return { spec: { ...STARTER, tier: 0 }, scale: 1 };
 }
 
-export async function generateWeapon(
-  input: string, deps: GeneratorDeps, opts: GenerateOptions = {},
-): Promise<GenerateResult> {
-  const norm = normalizeForCache(input);
-
-  if (!opts.bypassCache) {
-    const hit = await deps.store.getInput(norm);
-    if (hit) return { spec: balance(hit), source: "cache" };
+// 代わりの武器（手書きの基本武器から言葉で選ぶ）。不適切判定のときは入力をそのまま名前にしない
+export function fallbackWeapon(input: string, hideName = false): ReadyWeapon {
+  let spec: WeaponSpec = mockWeapon(input);
+  if (hideName) {
+    const ja = prefersJapanese(input);
+    spec = {
+      ...spec,
+      name: ja ? "名もなき武器" : "Nameless Weapon",
+      description: ja ? "言葉にならない力を宿した武器" : "A weapon of unspoken power",
+    };
   }
+  const r = forge(spec, tierOf(spec.might, mockLuck(input)));
+  return r.ok ? r.weapon : starterWeapon();
+}
 
-  if (!deps.sample) return { spec: fallbackWeapon(input), source: "mock" };
-
-  if (!opts.noRateLimit && !takeRateSlot(Date.now())) {
-    return { spec: fallbackWeapon(input), source: "fallback", reason: "rate_limited" };
-  }
-
-  // タイムアウトとスキップのどちらでも中断する
+// Claude に1回聞く。失敗は理由の種類にして返す
+export async function askClaude(
+  sample: SampleFn, prompt: string, signal: AbortSignal | undefined, cache: boolean,
+): Promise<{ raw: unknown } | { reason: FallbackReason }> {
   const ctl = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, LLM.timeoutMs);
   const onSkip = () => ctl.abort();
-  opts.signal?.addEventListener("abort", onSkip);
-  if (opts.signal?.aborted) ctl.abort(); // 待ち始める前にスキップされていた場合
-
-  let raw: unknown;
+  signal?.addEventListener("abort", onSkip);
+  if (signal?.aborted) ctl.abort(); // 待ち始める前にスキップされていた場合
   try {
-    raw = await deps.sample.json(buildWeaponPrompt(input), {
-      modelTier: LLM.modelTier,
-      signal: ctl.signal,
-      ...(opts.bypassCache ? { cache: false } : {}),
-    });
+    const raw = await sample.json(prompt, { modelTier: LLM.modelTier, signal: ctl.signal, ...(cache ? {} : { cache: false }) });
+    return { raw };
   } catch (e) {
     const code = (e as { code?: string })?.code;
     const reason: FallbackReason =
@@ -106,54 +99,84 @@ export async function generateWeapon(
       : code === "not_granted" || code === "sampling_disabled" ? "not_granted"
       : code === "refused" ? "inappropriate"
       : "error";
-    return { spec: fallbackWeapon(input, reason === "inappropriate"), source: "fallback", reason };
+    return { reason };
   } finally {
     clearTimeout(timer);
-    opts.signal?.removeEventListener("abort", onSkip);
+    signal?.removeEventListener("abort", onSkip);
   }
-
-  if (typeof raw === "object" && raw !== null && (raw as Record<string, unknown>).inappropriate === true) {
-    return { spec: fallbackWeapon(input, true), source: "fallback", reason: "inappropriate" };
-  }
-
-  const parsed = validateSpec(raw);
-  if (!parsed) return { spec: fallbackWeapon(input), source: "fallback", reason: "invalid" };
-
-  const rawPower = powerOf(parsed);
-  // 偏りテストは日英の比較なので、運を混ぜない
-  if (opts.bypassCache) return { spec: balance(parsed), source: "llm", rawPower };
-
-  // 同じ正規化キーの武器が既にあれば、その性能を使う（名前と説明は今回の言語のまま）
-  let spec: WeaponSpec;
-  let sharedKey = false;
-  const known = await deps.store.getKey(parsed.key);
-  if (known) {
-    spec = balance({ ...known, key: parsed.key, name: parsed.name, description: parsed.description });
-    sharedKey = true;
-  } else {
-    // 初めての武器だけ運を引き、言葉の分と半々で強さを決める
-    const luck = (deps.random ?? Math.random)();
-    spec = balanceTo(parsed, rollPower(rawPower, luck));
-    await deps.store.setKey(spec.key, spec, {
-      firstInput: norm, power: powerOf(spec), rawPower, luck, createdAt: Date.now(),
-    });
-  }
-  await deps.store.setInput(norm, spec);
-  return { spec, source: "llm", rawPower, sharedKey };
 }
 
-// 開始時から持っている武器
-export const STARTER_WEAPON: WeaponSpec = balance({
-  key: "magic_bolt",
-  name: "マジックボルト",
-  description: "一番近い敵に魔法の弾を撃つ",
-  archetype: "projectile",
-  element: "none",
-  damage: 10,
-  cooldown: 0.8,
-  count: 1,
-  speed: 420,
-  pierce: 1,
-  area: 1,
-  onHit: [],
-});
+const isInappropriate = (raw: unknown) =>
+  typeof raw === "object" && raw !== null && (raw as Record<string, unknown>).inappropriate === true;
+const codeOf = (raw: unknown) => {
+  const c = (raw as Record<string, unknown> | null)?.code;
+  return typeof c === "string" ? c.slice(0, 4000) : "";
+};
+
+export async function generateWeapon(
+  input: string, deps: GeneratorDeps, opts: GenerateOptions = {},
+): Promise<GenerateResult> {
+  const norm = normalizeForCache(input);
+
+  if (!opts.bypassCache) {
+    const hit = await deps.store.getInput(norm);
+    if (hit && hit.tier !== undefined) {
+      const r = forge(hit, hit.tier);
+      if (r.ok) return { weapon: r.weapon, source: "cache" };
+      // 今の決まりで通らなくなった保存済みの武器は作り直す
+    }
+  }
+
+  if (!deps.sample) return { weapon: fallbackWeapon(input), source: "mock" };
+
+  const slot = () => opts.noRateLimit || takeRateSlot(Date.now());
+  if (!slot()) return { weapon: fallbackWeapon(input), source: "fallback", reason: "rate_limited" };
+
+  const fail = (reason: FallbackReason, error?: string, retried?: boolean): GenerateResult => ({
+    weapon: fallbackWeapon(input, reason === "inappropriate"), source: "fallback", reason, error, retried,
+  });
+
+  let retry: { code: string; error: string } | undefined;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt === 1 && !slot()) return fail("rate_limited", retry?.error, true);
+    const ans = await askClaude(deps.sample, buildWeaponPrompt(input, retry), opts.signal, !opts.bypassCache && attempt === 0);
+    if ("reason" in ans) return fail(ans.reason, retry?.error, attempt === 1);
+    if (isInappropriate(ans.raw)) return fail("inappropriate");
+
+    const parsed = validateSpec(ans.raw);
+    if (!parsed) {
+      retry = { code: codeOf(ans.raw), error: "JSON の項目が足りない・形が違う（name, description, effect, cooldown, might, code が必要）" };
+      continue;
+    }
+
+    // 同じ正規化キーの武器が既にあれば、そのコードと強さを使う（名前と説明は今回の言語のまま）
+    if (!opts.bypassCache) {
+      const known = await deps.store.getKey(parsed.key);
+      if (known && known.tier !== undefined) {
+        const r = forge({ ...known, key: parsed.key, name: parsed.name, description: parsed.description, effect: parsed.effect }, known.tier);
+        if (r.ok) {
+          await deps.store.setInput(norm, r.weapon.spec);
+          return { weapon: r.weapon, source: "llm", sharedKey: true };
+        }
+      }
+    }
+
+    // 初めての武器だけ運を引き、言葉の分と半々で強さの段階を決める
+    const luck = opts.bypassCache ? 0.5 : (deps.random ?? Math.random)();
+    const tier = tierOf(parsed.might, luck);
+    const r = forge(parsed, tier);
+    if (!r.ok) {
+      retry = { code: parsed.code, error: r.error };
+      continue;
+    }
+    if (!opts.bypassCache) {
+      await deps.store.setKey(parsed.key, r.weapon.spec, {
+        firstInput: norm, tier, might: parsed.might, luck, scale: r.weapon.scale, retried: attempt === 1,
+        firstError: retry?.error ?? null, createdAt: Date.now(),
+      });
+      await deps.store.setInput(norm, r.weapon.spec);
+    }
+    return { weapon: r.weapon, source: "llm", retried: attempt === 1, error: retry?.error };
+  }
+  return fail("invalid", retry?.error, true);
+}

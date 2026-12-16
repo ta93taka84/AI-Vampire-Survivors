@@ -70,7 +70,7 @@
     <div id="log" class="modal hidden">
       <div class="panel wide">
         <h2>武器ログ</h2>
-        <p>共有DBに保存された武器（Claude が作った武器。代替・モックの武器は保存されません）の一覧です。新しい順に最大500件。強さは現在のルール（下限 1.2〜上限 2.6）で計算し直した値です。ランクは下限〜上限を5等分した★1〜★5です。</p>
+        <p>共有DBに保存された武器（Claude が作った武器。代替・モックの武器は保存されません）の一覧です。新しい順に最大500件。段階（0〜1）は言葉の強さ（1〜5）と運の半々で、ランクは段階を5等分した★1〜★5です。ゲームでは読むたびにコードを試しの戦闘で測り直します。</p>
         <div class="bias-actions">
           <button id="log-reload">再読み込み</button>
           <button id="log-close" class="secondary">閉じる</button>
@@ -79,7 +79,7 @@
         <p id="log-summary"></p>
         <div class="scroll">
           <table id="log-table">
-            <thead><tr><th>最初の入力</th><th>名前</th><th>種類</th><th>素の強さ</th><th>強さ</th><th>ランク</th><th>補正</th><th>作成</th></tr></thead>
+            <thead><tr><th>最初の入力</th><th>名前</th><th>効果</th><th>言葉の強さ</th><th>段階</th><th>ランク</th><th>作り直し</th><th>作成</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -90,7 +90,7 @@
     <div id="bias" class="modal hidden">
       <div class="panel wide">
         <h2>日英バイアステスト</h2>
-        <p>同じ意味の日本語と英語の10組で武器を作り、強さ（パワー）の差を比べます。Claude を20回呼びます。キャッシュは使いません。</p>
+        <p>同じ意味の日本語と英語の10組で武器を作り、言葉の強さ（might）の差を比べます。Claude を20回（作り直しがあればその分多く）呼びます。キャッシュは使いません。</p>
         <div class="bias-actions">
           <button id="bias-run">実行</button>
           <button id="bias-close" class="secondary">閉じる</button>
@@ -98,7 +98,7 @@
         <p id="bias-status" class="status"></p>
         <div class="scroll">
           <table id="bias-table">
-            <thead><tr><th>日本語</th><th>英語</th><th>キー（日/英）</th><th>種類（日/英）</th><th>素の強さ 日/英</th><th>最終 日/英</th></tr></thead>
+            <thead><tr><th>日本語</th><th>英語</th><th>キー（日/英）</th><th>効果（日/英）</th><th>言葉の強さ 日/英</th><th>倍率 日/英</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>

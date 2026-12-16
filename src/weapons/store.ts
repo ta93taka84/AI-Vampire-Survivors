@@ -5,7 +5,8 @@ import type { WeaponSpec } from "./schema";
 
 // 武器のキャッシュ。
 // - 入力キャッシュ: 正規化した入力 → 武器（同じ言葉は同じ結果）
-// - キーキャッシュ: 正規化キー → 武器の性能（「炎の鞭」と「fire whip」が同じ性能になる）
+// - キーキャッシュ: 正規化キー → 武器のコードと強さ（「炎の鞭」と「fire whip」が同じ武器になる）
+// 第2版（武器ごとのコード）。保存先に 2 を付け、旧版の武器は読まない（消さずに残す）
 export interface WeaponStore {
   getInput(norm: string): Promise<WeaponSpec | null>;
   setInput(norm: string, spec: WeaponSpec): Promise<void>;
@@ -31,7 +32,7 @@ export class MemoryStore implements WeaponStore {
 const READ_TIMEOUT_MS = 3000;
 
 // Artifact の共有DBに保存する（全プレイヤー共通）。読めないときはメモリだけで動く。
-// DB の中身は他の人も書けるため、読んだら必ず検証し直す（呼び出し側で balance も通す）。
+// DB の中身は他の人も書けるため、読んだら必ず検証し直す（呼び出し側で forge も通す）。
 export class DbStore implements WeaponStore {
   private mem = new MemoryStore();
   constructor(private db: Db) {}
@@ -58,25 +59,25 @@ export class DbStore implements WeaponStore {
   }
 
   async getInput(norm: string) {
-    return (await this.mem.getInput(norm)) ?? this.read(`inputs/i${fnv1a(norm).toString(16)}`);
+    return (await this.mem.getInput(norm)) ?? this.read(`inputs2/i${fnv1a(norm).toString(16)}`);
   }
   async setInput(norm: string, spec: WeaponSpec) {
     await this.mem.setInput(norm, spec);
-    this.write(`inputs/i${fnv1a(norm).toString(16)}`, { input: norm, spec: { ...spec } });
+    this.write(`inputs2/i${fnv1a(norm).toString(16)}`, { input: norm, spec: { ...spec } });
   }
   async getKey(key: string) {
-    return (await this.mem.getKey(key)) ?? this.read(`weapons/${key}`);
+    return (await this.mem.getKey(key)) ?? this.read(`weapons2/${key}`);
   }
   async setKey(key: string, spec: WeaponSpec, meta: Record<string, unknown>) {
     await this.mem.setKey(key, spec);
-    this.write(`weapons/${key}`, { spec: { ...spec }, ...meta });
+    this.write(`weapons2/${key}`, { spec: { ...spec }, ...meta });
   }
 
   async getAwaken(id: string) {
-    return (await this.mem.getAwaken(id)) ?? this.readRaw(`awakened/${id}`);
+    return (await this.mem.getAwaken(id)) ?? this.readRaw(`awakened2/${id}`);
   }
   async setAwaken(id: string, data: Record<string, unknown>) {
     await this.mem.setAwaken(id, data);
-    this.write(`awakened/${id}`, data);
+    this.write(`awakened2/${id}`, data);
   }
 }

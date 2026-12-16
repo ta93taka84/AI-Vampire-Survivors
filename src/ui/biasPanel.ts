@@ -1,7 +1,6 @@
 import { BIAS_THRESHOLD, runBiasTest, summarizeBias } from "../dev/biasTest";
 import type { BiasRow } from "../dev/biasTest";
 import { getGeneratorDeps } from "../weapons/deps";
-import { powerOf } from "../weapons/balance";
 import { uiPause } from "./pause";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -19,14 +18,16 @@ function renderRow(r: BiasRow): HTMLTableRowElement {
   const a = r.jaResult;
   const b = r.enResult;
   const mark = (x: typeof a) => (x.source === "llm" ? "" : `（${x.reason ?? x.source}）`);
-  if (a.spec.key !== b.spec.key) tr.className = "mismatch";
+  const sa = a.weapon.spec;
+  const sb = b.weapon.spec;
+  if (sa.key !== sb.key) tr.className = "mismatch";
   tr.append(
     cell(`${r.ja}${mark(a)}`),
     cell(`${r.en}${mark(b)}`),
-    cell(`${a.spec.key} / ${b.spec.key}`),
-    cell(`${a.spec.archetype} / ${b.spec.archetype}`),
-    cell(`${f(a.rawPower)} / ${f(b.rawPower)}`, true),
-    cell(`${f(powerOf(a.spec))} / ${f(powerOf(b.spec))}`, true),
+    cell(`${sa.key} / ${sb.key}`),
+    cell(`${sa.effect} / ${sb.effect}`),
+    cell(`${sa.might} / ${sb.might}`, true),
+    cell(`${f(a.weapon.scale)} / ${f(b.weapon.scale)}`, true),
   );
   return tr;
 }
@@ -69,8 +70,8 @@ export function setupBiasPanel(): void {
     const s = summarizeBias(rows);
     status.textContent = "完了";
     summary.textContent =
-      `比較できた組 ${s.pairs}（失敗 ${s.failed}）／ キー一致 ${s.keyMatch}/${s.pairs} ／ 種類一致 ${s.archetypeMatch}/${s.pairs} ／ ` +
-      `素の強さの平均差（日−英）${f(s.meanRawDiff)} ／ 最終の平均差 ${f(s.meanFinalDiff)}（絶対値平均 ${f(s.meanAbsFinalDiff)}）／ ` +
+      `比較できた組 ${s.pairs}（失敗 ${s.failed}）／ キー一致 ${s.keyMatch}/${s.pairs} ／ 作り直し ${s.retried} ／ ` +
+      `言葉の強さ（might）の平均差（日−英）${f(s.meanMightDiff)}（絶対値平均 ${f(s.meanAbsMightDiff)}）／ ` +
       `判定：${s.pairs === 0 ? "判定不可" : s.biased ? `偏りあり（基準 ±${f(BIAS_THRESHOLD)} 超）` : `偏りなし（基準 ±${f(BIAS_THRESHOLD)} 以内）`}`;
     console.log("[bias]", rows, s);
     run.disabled = false;

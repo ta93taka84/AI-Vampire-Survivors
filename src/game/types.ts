@@ -4,15 +4,13 @@ export interface Vec {
 }
 
 export interface Enemy extends Vec {
+  id: number; // 武器スクリプトが敵を指すための番号
   hp: number;
   maxHp: number;
   speed: number;
   hitFlash: number; // 被弾表示の残り秒数
   dead: boolean;
-  slowTimer: number; // 鈍足の残り秒数
-  burnTimer: number; // 燃焼の残り秒数
-  burnDps: number;
-  burnSource?: object; // 燃焼を付けた武器（成績の集計用）
+  marks: Mark[]; // 武器が付けた状態（止める・遅くする・継続ダメージなど）
   sprite: string; // 見た目の種類（sprites.ts の ART のキー）
   size: number; // 見た目の大きさの倍率
   radius: number; // 当たり判定の半径
@@ -27,14 +25,14 @@ export interface Gem extends Vec {
   magnet: boolean;
 }
 
-export interface Bullet extends Vec {
-  vx: number;
-  vy: number;
-  damage: number;
-  pierceLeft: number;
-  life: number;
-  radius: number;
-  color: number;
-  hit: Set<Enemy>; // 同じ敵に複数回当たらないように
-  source?: object; // 破片を生んだ武器（成績の集計用）
+export interface Mark {
+  kind: "stop" | "slow" | "pull" | "push" | "flee" | "dot" | "weak" | "tag";
+  name: string;
+  left: number; // 残り秒数
+  power: number;
+  stacks: number;
+  x: number; // pull の中心
+  y: number;
+  dps: number; // dot の毎秒ダメージ（実数）
+  source?: object; // 付けた武器（成績の集計用）
 }

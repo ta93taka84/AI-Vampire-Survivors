@@ -2,7 +2,7 @@ import { loadWeaponLog, summarizeLog } from "../dev/weaponLog";
 import type { LogRow } from "../dev/weaponLog";
 import { dbPromise, within } from "../llm/runtime";
 import { rankOf } from "../weapons/balance";
-import { ARCHETYPE_LABEL, rankStars } from "./hud";
+import { rankStars } from "./hud";
 import { uiPause } from "./pause";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -23,16 +23,16 @@ function rankCell(rank: number): HTMLTableCellElement {
 
 function renderRow(r: LogRow): HTMLTableRowElement {
   const tr = document.createElement("tr");
-  if (r.raised) tr.className = "raised";
+  if (r.retried) tr.className = "raised";
   const date = r.createdAt ? new Date(r.createdAt).toLocaleString("ja-JP", { dateStyle: "short", timeStyle: "short" }) : "-";
   tr.append(
     cell(r.firstInput),
     cell(r.spec.name),
-    cell(ARCHETYPE_LABEL[r.spec.archetype]),
-    cell(f(r.rawPower), true),
-    cell(f(r.power), true),
-    rankCell(rankOf(r.power)),
-    cell(r.raised ? "引き上げ" : ""),
+    cell(r.spec.effect),
+    cell(String(r.might), true),
+    cell(f(r.tier), true),
+    rankCell(rankOf(r.tier)),
+    cell(r.retried ? `作り直し（${r.firstError ?? ""}）` : ""),
     cell(date),
   );
   return tr;
@@ -57,12 +57,11 @@ export function setupWeaponLogPanel(): void {
       const rows = await loadWeaponLog(db);
       tbody.append(...rows.map(renderRow));
       const s = summarizeLog(rows);
-      const kinds = Object.entries(s.byArchetype)
-        .map(([k, n]) => `${ARCHETYPE_LABEL[k as keyof typeof ARCHETYPE_LABEL]} ${n}`).join("・");
-      const ranks = [5, 4, 3, 2, 1].map((n) => `★${n} ${rows.filter((r) => rankOf(r.power) === n).length}`).join("・");
+      const ranks = [5, 4, 3, 2, 1].map((n) => `★${n} ${s.byRank[n] ?? 0}`).join("・");
+      const mights = [5, 4, 3, 2, 1].map((n) => `${n}:${s.byMight[n] ?? 0}`).join("・");
       status.textContent = "";
       summary.textContent = s.count === 0 ? "まだ武器がありません。" :
-        `${s.count}件 ／ 強さ 最小 ${f(s.min)}・平均 ${f(s.mean)}・最大 ${f(s.max)} ／ 引き上げ ${s.raised}件 ／ ランク ${ranks} ／ 種類 ${kinds}`;
+        `${s.count}件 ／ 作り直し ${s.retried}件 ／ ランク ${ranks} ／ 言葉の強さ ${mights} ／ コードの平均 ${Math.round(s.meanCodeChars)}文字`;
       console.log("[weapon-log]", rows, s);
     } catch (e) {
       status.textContent = "読み込みに失敗しました。";

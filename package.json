@@ -12,7 +12,9 @@
     "build:play": "npm run build && node scripts/inline.mjs"
   },
   "dependencies": {
-    "phaser": "^3.90.0"
+    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
+    "phaser": "^3.90.0",
+    "quickjs-emscripten-core": "0.32.0"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

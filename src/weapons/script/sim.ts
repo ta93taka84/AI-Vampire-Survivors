@@ -1,0 +1,252 @@
+// 試しの戦闘：決まった配置の敵と決まった主人公の動きで 10 秒戦わせ、武器の強さを測る。
+// 測った強さが目標に合うよう、ダメージの倍率（scale）を決める。
+import { moveEnemy, stepMarks, weakness } from "../../game/marks";
+import type { Enemy } from "../../game/types";
+import { BASE_DAMAGE, LIMITS } from "./api";
+import { ScriptCore, type World } from "./engine";
+import { ScriptBox } from "./sandbox";
+
+export const SIM = {
+  seconds: 10,
+  dt: 1 / 30,
+  small: { count: 40, hp: 300, softHp: 60, speed: 50, radius: 11 },
+  tank: { count: 2, hp: 600, speed: 30, radius: 22 },
+  circleSeconds: 5, // 前半は円を描いて歩き、後半は止まる
+  circleRadius: 120,
+  circleSpeed: 1.5, // ラジアン毎秒（約 180px/秒）
+  hurtEvery: 1, // 毎秒この量のダメージを受けたことにする
+  hurtAmount: 5,
+  playerHp: 60,
+  playerMaxHp: 100,
+  near: 320, // 状態の効き目を数える範囲（主人公からの距離）
+  // 状態・回復・代償をダメージに換算する重み（10秒間の合計に対して）
+  worth: { stop: 15, slow: 10, move: 8, weak: 4, heal: 3, pay: 3 }, // weak は他の武器の分も強くするので数える
+};
+
+// 強さの目標（10秒で与える「ダメージ換算」の合計。基準ダメージ BASE_DAMAGE のとき）。
+// tier 0 → low、tier 1 → high。旧方式の武器（強さの下限 1.2・上限 2.6）を同じ試しの戦闘で測った中央値 1339・9960 に合わせた（2026-12-16、モックの言葉28個）
+export const TARGET = { low: 1350, high: 10000 };
+export const SCALE_RANGE = { min: 0.05, max: 20 };
+const OVERPOWER = 1.0; // 状態・回復だけで目標を超えたら不合格（ダメージの倍率では弱められない）
+// 止める・動かす効果の量の上限（敵×秒、10秒間）。段階によらない。近くの敵をずっと止め続ける武器は無敵になるため
+export const CONTROL_CAP = 120;
+const SEARCH_STEPS = 8; // 状態だけで目標のこの倍を超えたら不合格（倍率では弱められない）
+
+export interface SimReport {
+  damage: number; // 与えたダメージ（倒した敵の余りも数える）
+  stop: number; slow: number; move: number; weak: number; // 敵×秒（slow・weak は強さを掛ける）
+  heal: number; pay: number;
+  utility: number; // 状態・回復・代償の換算値
+  kills: number;
+  errors: number;
+  lastError: string;
+  ms: number; // スクリプトの実行に使った時間
+  calls: number;
+  broken: string | null;
+}
+
+export type Measure =
+  | { ok: true; scale: number; report: SimReport }
+  | { ok: false; error: string; report?: SimReport };
+
+const mulberry = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+export function targetOf(tier: number): number {
+  // 強さは掛け算で感じるので、間は等比で埋める（旧方式の中間 1.9 の中央値 4141、等比の中間 3674）
+  const t = Math.min(1, Math.max(0, tier));
+  return TARGET.low * Math.pow(TARGET.high / TARGET.low, t);
+}
+
+// 1回分の試しの戦闘（unit = 基準ダメージ 1 の実数）
+export function runSim(code: string, cooldown: number, unit: number, seed = 1): SimReport | { error: string } {
+  const box = ScriptBox.create(code, seed);
+  if ("error" in box) return box;
+  const rng = mulberry(seed * 7919 + 13);
+  const owner = {};
+  const core = new ScriptCore(box, owner, rng);
+  let nextId = 1;
+  const spawn = (kind: { hp: number; speed: number; radius: number }, near: boolean): Enemy => {
+    const a = rng() * Math.PI * 2;
+    // 雑魚の半分は柔らかい（倒した時の効果を測るため）。残りは硬め（倒しすぎで当たる数が減り、倍率と強さが比例しなくなるのを防ぐ）
+    const hp = kind === SIM.small && nextId % 2 === 0 ? SIM.small.softHp : kind.hp;
+    const r = near ? 140 + rng() * 120 : 260 + rng() * 140;
+    return {
+      id: nextId++, x: player.x + Math.cos(a) * r, y: player.y + Math.sin(a) * r, hp, maxHp: hp,
+      speed: kind.speed, hitFlash: 0, dead: false, marks: [], sprite: "slime", size: 1, radius: kind.radius,
+      xp: 0, contactDps: 0, phase: 0, boss: kind === SIM.tank ? "試し" : undefined,
+    };
+  };
+  const player = { x: SIM.circleRadius, y: 0, hp: SIM.playerHp, maxHp: SIM.playerMaxHp };
+  const enemies: Enemy[] = [];
+  for (let i = 0; i < SIM.small.count; i++) enemies.push(spawn(SIM.small, i % 2 === 0));
+  for (let i = 0; i < SIM.tank.count; i++) enemies.push(spawn(SIM.tank, true));
+
+  const rep: SimReport = { damage: 0, stop: 0, slow: 0, move: 0, weak: 0, heal: 0, pay: 0, utility: 0, kills: 0, errors: 0, lastError: "", ms: 0, calls: 0, broken: null };
+  let healBudget = 0;
+  const hit = (e: Enemy, amount: number) => {
+    if (e.dead || amount <= 0) return false;
+    // 倒した敵の余りも数える（倍率にほぼ比例させ、強さを安定して合わせるため）
+    const real = amount * weakness(e);
+    e.hp -= real;
+    rep.damage += real;
+    if (e.hp <= 0) {
+      e.dead = true;
+      rep.kills += 1;
+      return true;
+    }
+    return false;
+  };
+  let time = 0;
+  let dirX = 0, dirY = 1;
+  const world: World = {
+    player, moving: true, dirX: 0, dirY: 1, time: 0, enemies,
+    damage: (e, amount) => hit(e, amount),
+    heal: (n) => {
+      const v = Math.min(n, LIMITS.healPerCall, healBudget, player.maxHp - player.hp);
+      if (v <= 0) return;
+      healBudget -= v;
+      player.hp += v;
+      rep.heal += v;
+    },
+    pay: (n) => {
+      const v = Math.min(n, player.hp - 1);
+      if (v <= 0) return;
+      player.hp -= v;
+      rep.pay += v;
+    },
+    objectCount: () => core.objectCount,
+  };
+
+  let hurtTimer = SIM.hurtEvery;
+  const steps = Math.round(SIM.seconds / SIM.dt);
+  for (let i = 0; i < steps; i++) {
+    const dt = SIM.dt;
+    time += dt;
+    healBudget = Math.min(LIMITS.healPerCall, healBudget + LIMITS.healPerCall * dt);
+    const moving = time < SIM.circleSeconds;
+    if (moving) {
+      const a = time * SIM.circleSpeed;
+      const nx = Math.cos(a) * SIM.circleRadius, ny = Math.sin(a) * SIM.circleRadius;
+      const d = Math.hypot(nx - player.x, ny - player.y) || 1;
+      dirX = (nx - player.x) / d;
+      dirY = (ny - player.y) / d;
+      player.x = nx;
+      player.y = ny;
+    }
+    world.moving = moving;
+    world.dirX = dirX;
+    world.dirY = dirY;
+    world.time = time;
+    hurtTimer -= dt;
+    if (hurtTimer <= 0) {
+      hurtTimer += SIM.hurtEvery;
+      player.hp = Math.max(1, player.hp - SIM.hurtAmount);
+      core.onHurt(SIM.hurtAmount);
+    }
+
+    core.update(dt, world, { cooldown, unit, level: 1, awakened: false });
+
+    for (let j = 0; j < enemies.length; j++) {
+      const e = enemies[j];
+      if (!e.dead) {
+        stepMarks(e, dt, (en, amount) => hit(en, amount));
+        if (!e.dead) {
+          countMarks(e, player, dt, rep);
+          moveEnemy(e, player, dt, e.speed);
+          // 主人公に重ならない（くっついたまま当たり放題にならないように）
+          const dx = e.x - player.x, dy = e.y - player.y, d = Math.hypot(dx, dy) || 1;
+          const min = e.radius + 12;
+          if (d < min) {
+            e.x = player.x + (dx / d) * min;
+            e.y = player.y + (dy / d) * min;
+          }
+        }
+      }
+      if (e.dead) enemies[j] = spawn(e.boss ? SIM.tank : SIM.small, true); // 倒したら近くに同じ敵が出る（敵の数を一定に保つ）
+    }
+    if (core.broken) break;
+  }
+  const w = SIM.worth;
+  rep.utility = w.stop * rep.stop + w.slow * rep.slow + w.move * rep.move + w.weak * rep.weak + w.heal * rep.heal - w.pay * rep.pay;
+  rep.errors = core.errors;
+  rep.lastError = core.lastError;
+  rep.ms = box.totalMs;
+  rep.calls = box.calls;
+  rep.broken = core.broken;
+  core.dispose();
+  return rep;
+}
+
+function countMarks(e: Enemy, p: { x: number; y: number }, dt: number, rep: SimReport): void {
+  if (e.marks.length === 0) return;
+  if ((e.x - p.x) ** 2 + (e.y - p.y) ** 2 > SIM.near ** 2) return;
+  let stop = false, slow = 0, move = false, weak = 0;
+  for (const m of e.marks) {
+    if (m.kind === "weak") weak = Math.max(weak, m.power);
+    else if (m.kind === "stop") stop = true;
+    else if (m.kind === "slow") slow = Math.max(slow, m.power);
+    else if (m.kind === "pull" || m.kind === "push" || m.kind === "flee") move = true;
+  }
+  const k = e.boss ? 2 : 1; // 硬い敵を抑えるのは価値が高い
+  if (stop) rep.stop += dt * k;
+  else if (slow > 0) rep.slow += slow * dt * k;
+  if (move) rep.move += dt * k;
+  rep.weak += weak * dt * k;
+}
+
+// 強さを測り、目標に合うダメージの倍率を決める
+export function measure(code: string, cooldown: number, tier: number, seed = 1): Measure {
+  const target = targetOf(tier);
+  const first = runSim(code, cooldown, BASE_DAMAGE, seed);
+  if ("error" in first) return { ok: false, error: first.error };
+  const bad = problem(first);
+  if (bad) return { ok: false, error: bad, report: first };
+  const control = first.stop + first.move * 0.5;
+  if (control > CONTROL_CAP) return { ok: false, error: `敵を止める・動かす効果が強すぎる（${Math.round(control)} / 上限 ${CONTROL_CAP}。時間・範囲・回数を減らす）`, report: first };
+  if (first.utility > target * OVERPOWER) return { ok: false, error: "敵を止める・遅くする・回復する効果が強すぎる（時間か範囲を減らす）", report: first };
+  if (first.damage <= 0) {
+    // ダメージのない武器（状態・回復だけ）は倍率が意味を持たない。効き目が目標の 1/4 以上なら合格
+    if (first.utility < target * 0.25) return { ok: false, error: "効き目が小さすぎる（敵に当たらない・状態がほとんど付かない）", report: first };
+    return { ok: true, scale: 1, report: first };
+  }
+  // 倒す速さで当たり方が変わる（倒した時の効果・敵の湧き）ので、ダメージは倍率にきっちり比例しない。
+  // 倍率を対数の幅で二分探索して、目標の ±10% に入れる
+  const total = (r: SimReport) => r.damage + r.utility;
+  let lo = SCALE_RANGE.min, hi = SCALE_RANGE.max;
+  let scale = clampScale((target - first.utility) / first.damage);
+  let best: { scale: number; report: SimReport; miss: number } = { scale: 1, report: first, miss: Math.abs(total(first) - target) };
+  for (let i = 0; i < SEARCH_STEPS; i++) {
+    const r = runSim(code, cooldown, BASE_DAMAGE * scale, seed);
+    if ("error" in r) return { ok: false, error: r.error };
+    const bad = problem(r);
+    if (bad) return { ok: false, error: bad, report: r };
+    const got = total(r);
+    const miss = Math.abs(got - target);
+    if (miss < best.miss) best = { scale, report: r, miss };
+    if (miss <= target * 0.1) break;
+    if (got < target) lo = scale;
+    else hi = scale;
+    if (hi / lo < 1.02) break;
+    scale = Math.sqrt(lo * hi);
+  }
+  // 倍率を一番下げても目標を大きく超えるものは、ゲームで弱められないので不合格（弱すぎる側は弱いまま使う）
+  if (best.scale <= SCALE_RANGE.min && total(best.report) > target * 1.3) {
+    return { ok: false, error: "攻撃の量が多すぎる（数・範囲・頻度を減らす）", report: best.report };
+  }
+  return { ok: true, scale: round3(best.scale), report: best.report };
+}
+
+function problem(r: SimReport): string | null {
+  if (r.broken) return r.broken;
+  if (r.calls > 0 && r.errors > r.calls / 2) return `実行時エラー: ${r.lastError}`;
+  if (r.damage <= 0 && r.utility <= 0) return "何も起きない（敵に当たらない・効果がない）";
+  return null;
+}
+
+const clampScale = (v: number) => Math.min(SCALE_RANGE.max, Math.max(SCALE_RANGE.min, v));
+const round3 = (v: number) => Math.round(v * 1000) / 1000;

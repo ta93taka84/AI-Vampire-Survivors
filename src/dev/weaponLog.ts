@@ -1,65 +1,68 @@
 import type { Db } from "../llm/runtime";
-import { balance, powerOf } from "../weapons/balance";
+import { rankOf } from "../weapons/balance";
 import { validateSpec } from "../weapons/schema";
-import type { Archetype, WeaponSpec } from "../weapons/schema";
+import type { WeaponSpec } from "../weapons/schema";
 
-// 共有DBに保存された武器（Claude が作った武器。代替・モックの武器は保存されない）の簡易ログ
+// 共有DBに保存された武器（Claude が作った武器。代わり・モックの武器は保存されない）の簡易ログ（第2版）
 
 export interface LogRow {
   key: string;
   firstInput: string;
-  spec: WeaponSpec; // 現在のルール（下限・上限）を通した後
-  rawPower?: number; // Claude の出力そのまま（範囲制限のみ）
-  power: number; // 現在のルールでの強さ
-  raised: boolean; // 下限まで引き上げられた
+  spec: WeaponSpec;
+  tier: number;
+  might: number;
+  scale?: number; // 保存したときに測った倍率（参考。ゲームでは読むたびに測り直す）
+  retried: boolean; // 1回目が不合格で作り直した
+  firstError?: string;
   createdAt?: number;
 }
 
 export interface LogSummary {
   count: number;
-  min: number;
-  mean: number;
-  max: number;
-  raised: number;
-  byArchetype: Partial<Record<Archetype, number>>;
+  retried: number;
+  byRank: Record<number, number>;
+  byMight: Record<number, number>;
+  meanCodeChars: number;
 }
 
 const LIMIT = 500;
 
 export function toLogRow(id: string, data: Record<string, unknown>): LogRow | null {
-  const parsed = validateSpec(data.spec);
-  if (!parsed) return null;
-  const spec = balance(parsed);
+  const spec = validateSpec(data.spec);
+  if (!spec || spec.tier === undefined) return null;
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
-  const rawPower = num(data.rawPower);
-  const power = powerOf(spec);
   return {
     key: id,
     firstInput: typeof data.firstInput === "string" ? data.firstInput : "",
     spec,
-    rawPower,
-    power,
-    raised: power > powerOf(parsed) + 1e-6,
+    tier: spec.tier,
+    might: spec.might,
+    scale: num(data.scale),
+    retried: data.retried === true,
+    firstError: typeof data.firstError === "string" ? data.firstError : undefined,
     createdAt: num(data.createdAt),
   };
 }
 
 export function summarizeLog(rows: LogRow[]): LogSummary {
-  const byArchetype: Partial<Record<Archetype, number>> = {};
-  for (const r of rows) byArchetype[r.spec.archetype] = (byArchetype[r.spec.archetype] ?? 0) + 1;
-  const ps = rows.map((r) => r.power);
+  const byRank: Record<number, number> = {};
+  const byMight: Record<number, number> = {};
+  for (const r of rows) {
+    const k = rankOf(r.tier);
+    byRank[k] = (byRank[k] ?? 0) + 1;
+    byMight[r.might] = (byMight[r.might] ?? 0) + 1;
+  }
   return {
     count: rows.length,
-    min: ps.length ? Math.min(...ps) : 0,
-    mean: ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : 0,
-    max: ps.length ? Math.max(...ps) : 0,
-    raised: rows.filter((r) => r.raised).length,
-    byArchetype,
+    retried: rows.filter((r) => r.retried).length,
+    byRank,
+    byMight,
+    meanCodeChars: rows.length ? rows.reduce((s, r) => s + r.spec.code.length, 0) / rows.length : 0,
   };
 }
 
 export async function loadWeaponLog(db: Db): Promise<LogRow[]> {
-  const snap = await db.collection("weapons").orderBy("createdAt", "desc").limit(LIMIT).get();
+  const snap = await db.collection("weapons2").orderBy("createdAt", "desc").limit(LIMIT).get();
   const rows: LogRow[] = [];
   for (const d of snap.docs) {
     const row = toLogRow(d.id, d.data() ?? {});

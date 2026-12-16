@@ -1,4 +1,4 @@
-import { MAX_RANK, powerOf, rankOf, USED_STATS } from "../weapons/balance";
+import { MAX_RANK } from "../weapons/balance";
 import type { LevelStats } from "../weapons/runtime";
 import type { WeaponSpec } from "../weapons/schema";
 
@@ -98,20 +98,13 @@ export function showResult(cleared: boolean, detail: string, weapons: WeaponStat
   $("result-retry").addEventListener("click", retry);
 }
 
-export const ARCHETYPE_LABEL = { projectile: "飛び道具", orbit: "周回", aura: "オーラ", beam: "ビーム", area: "範囲" };
-const ELEMENT_LABEL = { fire: "炎", ice: "氷", thunder: "雷", poison: "毒", holy: "聖", none: "無" };
-export const ON_HIT_LABEL = { slow: "鈍足", burn: "燃焼", chain: "連鎖", split: "分裂", knockback: "ノックバック", lifesteal: "吸血", regen: "自動回復" };
-
-const STAT_LABEL = { damage: "威力", cooldown: "間隔", count: "数", speed: "速度", pierce: "貫通", area: "範囲" };
-
 let toastTimer = 0;
 
 export const rankStars = (rank: number) => "★".repeat(rank) + "☆".repeat(MAX_RANK - rank);
 
 // 生成・強化された武器の内容を数秒表示する
-export function showWeaponToast(spec: WeaponSpec, label: string): void {
+export function showWeaponToast(spec: WeaponSpec, rank: number, damage: number, label: string): void {
   const el = $("toast");
-  const rank = rankOf(powerOf(spec));
   const rankEl = document.createElement("div");
   rankEl.className = `rank rank-${rank}`;
   rankEl.textContent = rank === MAX_RANK ? `${rankStars(rank)} 大当たり！` : rankStars(rank);
@@ -122,10 +115,7 @@ export function showWeaponToast(spec: WeaponSpec, label: string): void {
   desc.textContent = spec.description;
   const meta = document.createElement("div");
   meta.className = "meta";
-  const fx = spec.onHit.map((f) => ON_HIT_LABEL[f]).join("・") || "なし";
-  meta.textContent =
-    `${ARCHETYPE_LABEL[spec.archetype]} ／ ${ELEMENT_LABEL[spec.element]} ／ ` +
-    USED_STATS[spec.archetype].map((k) => `${STAT_LABEL[k]}${spec[k]}`).join(" ") + ` ／ 効果：${fx}`;
+  meta.textContent = `${spec.glyph ? `【${spec.glyph}】` : ""}${spec.effect} ／ 威力${damage.toFixed(1)} 間隔${spec.cooldown.toFixed(2)}秒`;
   el.replaceChildren(rankEl, title, desc, meta);
   el.classList.toggle("jackpot", rank === MAX_RANK);
   el.classList.remove("hidden");
@@ -156,8 +146,12 @@ export function showUpgradeToast(name: string, fromLevel: number, before: LevelS
   const changes: string[] = [];
   if (after.damage !== before.damage) changes.push(`威力 ${before.damage.toFixed(1)}→${after.damage.toFixed(1)}`);
   if (after.cooldown !== before.cooldown) changes.push(`間隔 ${before.cooldown.toFixed(2)}秒→${after.cooldown.toFixed(2)}秒`);
-  if (after.count !== before.count) changes.push(`数 ${before.count}→${after.count}`);
   showToast(`強化 Lv${fromLevel}→Lv${fromLevel + 1}：${name}`, [changes.join(" ／ ")]);
+}
+
+// 武器のコードが重すぎる・壊れていて止めたとき
+export function showBrokenToast(name: string, reason: string): void {
+  showToast(`武器が止まった：${name}`, [`理由：${reason}`]);
 }
 
 export function showMaxLevelToast(name: string): void {

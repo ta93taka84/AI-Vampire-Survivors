@@ -39,7 +39,6 @@ export const BOSSES = [
   { sprite: "lich", name: "死霊の魔術師", at: 180, hp: 2000, xp: 40, size: 2.5, speed: 0.6, contactDps: 30 },
   { sprite: "dragon", name: "ドラゴン", at: 270, hp: 5000, xp: 100, size: 3, speed: 0.5, contactDps: 45 },
 ] as const;
-export const BOSS_KNOCKBACK = 0.2; // ボスへのノックバックの効き（通常の敵に対する倍率）
 
 // 湧き間隔（秒）と一度に湧く数。時間経過で線形に変化する。
 export const SPAWN = {
@@ -65,20 +64,9 @@ export const INPUT_LIMIT = {
 
 export const WEAPON_SLOTS = 6;
 
-// onHit 効果の強さ
+// 回復（武器のコードの g.heal）。全武器を合わせた毎秒の上限。武器の箱の側の上限（LIMITS.healPerCall）と同じ値
 export const EFFECTS = {
-  slowFactor: 0.5, // 移動速度の倍率
-  slowSeconds: 1.5,
-  burnSeconds: 2,
-  burnDpsRatio: 0.3, // 命中ダメージに対する毎秒の燃焼ダメージ
-  knockback: 24, // px
-  chainRange: 120,
-  chainRatio: 0.5,
-  splitCount: 2,
-  splitRatio: 0.4,
-  lifestealRatio: 0.03, // 吸血：与えたダメージのうち HP に戻る割合
-  regenPerSec: 0.5, // 自動回復：その効果を持つ武器1つあたりの毎秒の回復量
-  healCapPerSec: 5, // 吸血と自動回復を合わせた、毎秒の回復量の上限
+  healCapPerSec: 5,
 };
 
 // 見えるワールドの広さ。これより画面が小さいとカメラを引く（スマホ対策）
