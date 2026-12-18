@@ -80,7 +80,19 @@ function fallbackResult(w: ReadyWeapon, source: AwakenResult["source"], reason?:
 
 const cacheId = (spec: WeaponSpec) => `a${fnv1a(`${spec.key}|${normalizeForCache(spec.name)}`).toString(16)}`;
 
+// どこで例外が出ても、代わりの覚醒を返す（画面が「覚醒しようとしている」のまま固まらないように）
 export async function generateAwakening(
+  w: ReadyWeapon, deps: { sample: SampleFn | null; store: WeaponStore }, signal?: AbortSignal,
+): Promise<AwakenResult> {
+  try {
+    return await generateAwakeningCore(w, deps, signal);
+  } catch (e) {
+    console.error("[generateAwakening]", e);
+    return fallbackResult(w, "fallback", "error", String(e));
+  }
+}
+
+async function generateAwakeningCore(
   w: ReadyWeapon, deps: { sample: SampleFn | null; store: WeaponStore }, signal?: AbortSignal,
 ): Promise<AwakenResult> {
   const id = cacheId(w.spec);
@@ -100,7 +112,13 @@ export async function generateAwakening(
     const t0 = Date.now();
     const ans = await askClaude(deps.sample, buildAwakenPrompt(w.spec, retry), signal, attempt === 0);
     claudeMs.push(Date.now() - t0);
-    if ("reason" in ans) return fallbackResult(w, "fallback", ans.reason, retry?.error);
+    if ("reason" in ans) {
+      if (ans.reason === "invalid" && attempt === 0) {
+        retry = { code: "", error: "応答が JSON として読めなかった。JSON オブジェクト1つだけを返す" };
+        continue;
+      }
+      return fallbackResult(w, "fallback", ans.reason, retry?.error);
+    }
     if ((ans.raw as Record<string, unknown> | null)?.inappropriate === true) return fallbackResult(w, "fallback", "inappropriate");
     const awakening = validateAwakening(ans.raw);
     if (!awakening) {

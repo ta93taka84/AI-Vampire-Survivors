@@ -457,7 +457,14 @@ export class GameScene extends Phaser.Scene {
       if (this.weapons.length < WEAPON_SLOTS) {
         // 枠が空いていれば、新しい武器を作るか既存の武器を強化するかを選べる
         const choice = await askLevelUp(
-          async (word, signal) => generateWeapon(word, await getGeneratorDeps(), { signal }),
+          async (word, signal) => {
+            // 最初の武器は開始直後なので Claude の準備が間に合わないことがある。長めに待つ（スキップで打ち切れる）
+            const deps = await Promise.race([
+              getGeneratorDeps(first ? 15000 : 3000),
+              new Promise<Awaited<ReturnType<typeof getGeneratorDeps>>>((r) => signal.addEventListener("abort", () => void getGeneratorDeps(0).then(r))),
+            ]);
+            return generateWeapon(word, deps, { signal });
+          },
           upgrades,
           this.weapons.map((w) => ({ name: w.spec.name, maxed: w.maxed })),
           first ? { title: "最初の武器", lead: "敵の群れから5分生き延びよう。あなたの言葉が最初の武器になります（どんな言葉でも）" } : undefined,

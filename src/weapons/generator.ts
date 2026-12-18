@@ -1,10 +1,11 @@
-import { buildWeaponPrompt } from "../llm/prompt";
+import { buildWeaponPrompt, CODE_TARGET } from "../llm/prompt";
 import type { SampleFn } from "../llm/runtime";
 import { forge, tierOf } from "./balance";
 import type { ReadyWeapon } from "./balance";
 import { mockLuck, mockWeapon, normalizeForCache, prefersJapanese } from "./mock";
 import { validateSpec } from "./schema";
 import type { WeaponSpec } from "./schema";
+import { LIMITS } from "./script/api";
 import { STARTER } from "./script/library";
 import type { WeaponStore } from "./store";
 
@@ -120,18 +121,37 @@ const codeOf = (raw: unknown) => {
   return typeof c === "string" ? c.slice(0, 4000) : "";
 };
 
+// どこで例外が出ても、代わりの武器を返す（画面が「生成しています」のまま固まらないように）
 export async function generateWeapon(
   input: string, deps: GeneratorDeps, opts: GenerateOptions = {},
 ): Promise<GenerateResult> {
+  try {
+    return await generateWeaponCore(input, deps, opts);
+  } catch (e) {
+    console.error("[generateWeapon]", e);
+    return { weapon: fallbackWeapon(input), source: "fallback", reason: "error", error: String(e) };
+  }
+}
+
+// 測定は実際の時間で打ち切るので、端末が一時的に重いと落ちることがある。保存済みの武器は1回だけ測り直す
+const forgeTwice = (spec: WeaponSpec, tier: number) => {
+  const r = forge(spec, tier);
+  return r.ok ? r : forge(spec, tier);
+};
+
+async function generateWeaponCore(
+  input: string, deps: GeneratorDeps, opts: GenerateOptions,
+): Promise<GenerateResult> {
   const norm = normalizeForCache(input);
   const started = Date.now();
+  let keepSaved = false; // 保存済みの武器が測り直しで落ちたときは、作り直しても共有の保存を上書きしない
 
   if (!opts.bypassCache) {
     const hit = await deps.store.getInput(norm);
     if (hit && hit.tier !== undefined) {
-      const r = forge(hit, hit.tier);
+      const r = forgeTwice(hit, hit.tier);
       if (r.ok) return { weapon: r.weapon, source: "cache" };
-      // 今の決まりで通らなくなった保存済みの武器は作り直す
+      keepSaved = true;
     }
   }
 
@@ -151,12 +171,23 @@ export async function generateWeapon(
     const t0 = Date.now();
     const ans = await askClaude(deps.sample, buildWeaponPrompt(input, retry), opts.signal, !opts.bypassCache && attempt === 0);
     claudeMs.push(Date.now() - t0);
-    if ("reason" in ans) return fail(ans.reason, retry?.error, attempt === 1);
+    if ("reason" in ans) {
+      // JSON として読めない応答は、項目欠けと同じく1回だけ作り直してもらう
+      if (ans.reason === "invalid" && attempt === 0) {
+        retry = { code: "", error: "応答が JSON として読めなかった。JSON オブジェクト1つだけを返す" };
+        continue;
+      }
+      return fail(ans.reason, retry?.error, attempt === 1);
+    }
     if (isInappropriate(ans.raw)) return fail("inappropriate");
 
     const parsed = validateSpec(ans.raw);
     if (!parsed) {
-      retry = { code: codeOf(ans.raw), error: "JSON の項目が足りない・形が違う（key, name, effect, cooldown, might, code が必要）" };
+      // 理由は正確に伝える。長すぎるコードは送り返さない（作り直しの指示が膨らみ、また長いコードが返るため）
+      const c = (ans.raw as Record<string, unknown> | null)?.code;
+      retry = typeof c === "string" && c.length > LIMITS.codeChars
+        ? { code: "", error: `コードが ${c.length} 文字で長すぎる（上限 ${LIMITS.codeChars} 文字、目安 ${CODE_TARGET} 文字）` }
+        : { code: codeOf(ans.raw), error: "JSON の項目が足りない・形が違う（key, name, effect, cooldown, might, code が必要）" };
       continue;
     }
 
@@ -164,7 +195,8 @@ export async function generateWeapon(
     if (!opts.bypassCache) {
       const known = await deps.store.getKey(parsed.key);
       if (known && known.tier !== undefined) {
-        const r = forge({ ...known, key: parsed.key, name: parsed.name, description: parsed.description, effect: parsed.effect }, known.tier);
+        const r = forgeTwice({ ...known, key: parsed.key, name: parsed.name, description: parsed.description, effect: parsed.effect }, known.tier);
+        if (!r.ok) keepSaved = true;
         if (r.ok) {
           await deps.store.setInput(norm, r.weapon.spec);
           return { weapon: r.weapon, source: "llm", sharedKey: true };
@@ -180,7 +212,7 @@ export async function generateWeapon(
       retry = { code: parsed.code, error: r.error };
       continue;
     }
-    if (!opts.bypassCache) {
+    if (!opts.bypassCache && !keepSaved) {
       await deps.store.setKey(parsed.key, r.weapon.spec, {
         firstInput: norm, tier, might: parsed.might, luck, scale: r.weapon.scale, retried: attempt === 1,
         firstError: retry?.error ?? null, createdAt: Date.now(),

@@ -203,6 +203,30 @@ describe("Claude での生成", () => {
     expect(json).toMatchObject({ source: "fallback", reason: "invalid" });
   });
 
+  it("読めない応答のあとは1回作り直し、2回目が正しければ使う", async () => {
+    let n = 0;
+    const { sample, calls } = fakeSample(() => (n++ === 0 ? { code: "invalid_json", message: "x" } : reply()));
+    const r = await generateWeapon("炎の鞭", { sample, store: new MemoryStore(), random: () => 0.5 });
+    expect(r).toMatchObject({ source: "llm", retried: true });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("長すぎるコードは理由を正しく伝え、コードを送り返さない", async () => {
+    const { sample, calls } = fakeSample(() => reply({ code: "x".repeat(LIMITS.codeChars + 10) }));
+    await generateWeapon("炎の鞭", { sample, store: new MemoryStore() });
+    expect(calls[1].input).toContain("長すぎる");
+    expect(calls[1].input).not.toContain("x".repeat(100));
+  });
+
+  it("保存で例外が出ても、固まらずに代わりの武器を返す", async () => {
+    class BrokenStore extends MemoryStore {
+      override async setKey(): Promise<void> { throw new Error("db down"); }
+    }
+    const r = await generateWeapon("炎の鞭", { sample: fakeSample(() => reply()).sample, store: new BrokenStore(), random: () => 0.5 });
+    expect(r).toMatchObject({ source: "fallback", reason: "error" });
+    expect(r.weapon.spec.name).toBe("炎の鞭");
+  });
+
   it("タイムアウト", async () => {
     vi.useFakeTimers();
     const { sample } = fakeSample(() => null);

@@ -54,8 +54,12 @@ export class DbStore implements WeaponStore {
   }
 
   private write(path: string, data: Record<string, unknown>): void {
-    // 書き込み失敗（閲覧のみの権限など）はゲームを止めない
-    this.db.doc(path).set(data).catch(() => {});
+    // 書き込み失敗（閲覧のみの権限など）はゲームを止めない。その場で例外が出る場合も拾う
+    try {
+      this.db.doc(path).set(data).catch(() => {});
+    } catch {
+      // 何もしない
+    }
   }
 
   async getInput(norm: string) {
