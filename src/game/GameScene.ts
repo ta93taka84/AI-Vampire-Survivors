@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { BOSSES, EFFECTS, ENEMY, ENEMY_KINDS, PLAYER, RUN_SECONDS, SPAWN, VIEW, WEAPON_SLOTS, XP } from "../config";
+import { BOSS_HIT, BOSSES, EFFECTS, ENEMY, ENEMY_KINDS, PLAYER, RECOVERY, RUN_SECONDS, SPAWN, VIEW, WEAPON_SLOTS, XP } from "../config";
 import { showAreaName, showBrokenToast, showStartHint, showMaxLevelToast, showResult, showUpgradeToast, showWeaponToast, updateHud } from "../ui/hud";
 import { showAwakening } from "../ui/awakenModal";
 import { generateAwakening } from "../weapons/awaken";
@@ -52,6 +52,9 @@ export class GameScene extends Phaser.Scene {
   private elapsed = 0;
   private spawnTimer = 0;
   private nextBoss = 0; // 次に出すボスの番号（BOSSES の添字）
+  private spawnPause = 0; // ボスが出た直後、通常の敵を湧かせない残り秒数
+  private bossHitCd = 0; // ボスに当たったあとの無敵の残り秒数
+  private lastHurtBy = ""; // 死因の表示用（最後にダメージを受けた相手）
   private level = 1;
   private xp = 0;
   private kills = 0;
@@ -77,6 +80,9 @@ export class GameScene extends Phaser.Scene {
     this.elapsed = 0;
     this.spawnTimer = 0;
     this.nextBoss = 0;
+    this.spawnPause = 0;
+    this.bossHitCd = 0;
+    this.lastHurtBy = "";
     this.level = 1;
     this.xp = 0;
     this.kills = 0;
@@ -173,6 +179,7 @@ export class GameScene extends Phaser.Scene {
 
     // 敵の移動・状態（武器が付けた印）・接触ダメージ
     let hurt = 0;
+    this.bossHitCd = Math.max(0, this.bossHitCd - dt);
     for (const e of this.enemies) {
       stepMarks(e, dt, (en, amount, src) => this.damageEnemy(en, amount * weakness(en), false, src));
       if (e.dead) continue;
@@ -180,7 +187,20 @@ export class GameScene extends Phaser.Scene {
       e.hitFlash = Math.max(0, e.hitFlash - dt);
       const dx = p.x - e.x;
       const dy = p.y - e.y;
-      if (dx * dx + dy * dy < (PLAYER.radius + e.radius) ** 2) hurt += e.contactDps * dt;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= (PLAYER.radius + e.radius) ** 2) continue;
+      if (!e.boss) {
+        hurt += e.contactDps * dt;
+        this.lastHurtBy = "敵の群れ";
+      } else if (this.bossHitCd <= 0) {
+        hurt += e.contactDps * BOSS_HIT.damageRate;
+        this.bossHitCd = BOSS_HIT.invincible;
+        this.lastHurtBy = e.boss;
+        const d = Math.sqrt(d2) || 1;
+        p.x += (dx / d) * BOSS_HIT.knockback;
+        p.y += (dy / d) * BOSS_HIT.knockback;
+        this.cameras.main.shake(120, 0.006);
+      }
     }
     if (hurt > 0) {
       p.hp -= hurt;
@@ -236,6 +256,11 @@ export class GameScene extends Phaser.Scene {
       this.nextBoss += 1;
       this.enemies.push(this.makeEnemy(around(), boss.sprite, boss.size, boss.hp, baseSpeed * boss.speed, boss.xp, boss.contactDps, boss.name));
       showAreaName(`${boss.name}が現れた`);
+      this.spawnPause = SPAWN.bossPause;
+    }
+    if (this.spawnPause > 0) {
+      this.spawnPause -= dt;
+      return;
     }
 
     const t = Math.min(1, this.elapsed / RUN_SECONDS);
@@ -335,6 +360,7 @@ export class GameScene extends Phaser.Scene {
     this.kills += 1;
     if (st) st.kills += 1;
     this.gems.push({ x: e.x, y: e.y, value: e.xp * XP.gemValue, magnet: false });
+    if (e.boss) this.player.hp = Math.min(PLAYER.maxHp, this.player.hp + RECOVERY.bossKill);
     return true;
   }
 
@@ -369,6 +395,7 @@ export class GameScene extends Phaser.Scene {
       this.xp -= XP.toNext(this.level);
       this.level += 1;
       this.pendingLevelUps += 1;
+      this.player.hp = Math.min(PLAYER.maxHp, this.player.hp + RECOVERY.perLevelUp);
     }
   }
 
@@ -450,7 +477,8 @@ export class GameScene extends Phaser.Scene {
 
   private finish(cleared: boolean): void {
     this.ended = true;
-    const detail = `Lv ${this.level} ／ 撃破 ${this.kills} ／ 生存 ${Math.floor(this.elapsed)} 秒`;
+    const cause = !cleared && this.lastHurtBy ? `${this.lastHurtBy}に倒された ／ ` : "";
+    const detail = `${cause}Lv ${this.level} ／ 撃破 ${this.kills} ／ 生存 ${Math.floor(this.elapsed)} 秒`;
     const weaponStats = this.weapons.map((w) => ({
       name: `${w.awakened ? "★" : ""}${w.spec.name}`, rank: w.rank, level: w.level,
       damage: this.stats.get(w)?.damage ?? 0, kills: this.stats.get(w)?.kills ?? 0,

@@ -20,7 +20,7 @@ export const ENEMY = {
   baseSpeed: 60,
   speedPerMinute: 8,
   contactDps: 8, // 接触中に1体あたり毎秒受けるダメージ（ボスは BOSSES の値）
-  maxAlive: 400,
+  maxAlive: 300,
 };
 
 // 敵の種類ごとの違い。出現した時刻（分）で決まる（添字 = 分、4分以降は最後のまま）。
@@ -45,7 +45,21 @@ export const SPAWN = {
   intervalStart: 0.7, // 序盤に敵が少なすぎると最初のレベルアップまで退屈
   intervalEnd: 0.25,
   batchStart: 1,
-  batchEnd: 6,
+  batchEnd: 4, // 終盤に画面が敵で埋まり、ボスも逃げ道も見えなくなるのを防ぐ
+  bossPause: 8, // ボスが出てから通常の敵を湧かせない秒数（ボス戦を主役にする）
+};
+
+// 回復の手段（武器の回復とは別）。HP が減ったまま何分も続くのを防ぐ
+export const RECOVERY = {
+  perLevelUp: 2, // 1回の遊びで50回ほど上がるので小さめ
+  bossKill: 40,
+};
+
+// ボスは触れ続けるあいだ削るのではなく、1回ずつ当たって弾き飛ばす（一瞬で溶けないように）
+export const BOSS_HIT = {
+  damageRate: 0.6, // 1回の当たり = contactDps × この値
+  invincible: 0.8, // 当たったあとの無敵時間（秒）
+  knockback: 70, // プレイヤーを弾く距離
 };
 
 export const XP = {
