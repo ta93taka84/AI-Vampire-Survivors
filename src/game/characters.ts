@@ -11,6 +11,7 @@ const ORIGIN_Y = (SPRITE_SIZE - FOOT_MARGIN) / SPRITE_SIZE;
 const PX = SPRITE_SCALE; // 1マスの大きさ。跳ねはマス単位で動かしてドットを崩さない
 const BURN_TINT = 0xffa070;
 const SLOW_TINT = 0x9ab8ff;
+const TAG_TINT = 0xe2c8ff; // 脆く・目印（他の武器が反応する印）は薄い紫
 // 1秒あたりの歩数（跳ねる回数）
 const STEP_RATE: Record<SpriteName, number> = { mage: 4, slime: 0, bat: 0, goblin: 5, skeleton: 4, knight: 3, ogre: 2, lich: 0, dragon: 1.5 };
 // コマの順番（1秒あたりのコマ数）。スライム：通常→つぶれ→通常→伸び、コウモリ：水平→上げ→水平→下げ
@@ -91,12 +92,15 @@ export class CharacterLayer {
       else {
         let burn = false;
         let slow = false;
+        let tagged = false;
         for (const m of e.marks) {
           if (m.kind === "dot") burn = true;
           else if (m.kind === "slow" || m.kind === "stop") slow = true;
+          else if (m.kind === "weak" || m.kind === "tag") tagged = true;
         }
         if (burn) img.setTint(BURN_TINT);
         else if (slow) img.setTint(SLOW_TINT);
+        else if (tagged) img.setTint(TAG_TINT);
         else img.clearTint();
       }
       const w = e.radius * (name === "slime" ? 5.4 : name === "bat" || name === "lich" ? 2.4 : 2.8);

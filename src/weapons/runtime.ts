@@ -1,5 +1,6 @@
 import type Phaser from "phaser";
 import type { GlyphLayer } from "../game/glyphs";
+import type { Enemy, Vec } from "../game/types";
 import { AWAKEN_BONUS } from "./awaken";
 import { rankOf, seedOf } from "./balance";
 import type { ReadyWeapon } from "./balance";
@@ -76,6 +77,10 @@ export class Weapon {
     if (!this.core || this.core.broken) return;
     const s = this.levelStats(this.level);
     this.core.update(dt, world, { cooldown: s.cooldown, unit: s.damage, level: this.level, awakened: this.awakened });
+  }
+
+  notifyKill(e: Enemy, player: Vec): void {
+    this.core?.notifyKill(e, player);
   }
 
   onHurt(amount: number): void {

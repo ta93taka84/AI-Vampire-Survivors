@@ -414,6 +414,8 @@ export class GameScene extends Phaser.Scene {
     e.dead = true;
     this.kills += 1;
     if (st) st.kills += 1;
+    // 倒した武器と、この敵に印を付けていた武器に知らせる（別の武器が倒しても印の反応が起きるように）
+    for (const w of this.weapons) if (w === source || e.marks.some((m) => m.source === w)) w.notifyKill(e, this.player);
     this.gems.push({ x: e.x, y: e.y, value: e.xp * XP.gemValue, magnet: false });
     if (e.boss) {
       this.player.hp = Math.min(PLAYER.maxHp, this.player.hp + RECOVERY.bossKill);

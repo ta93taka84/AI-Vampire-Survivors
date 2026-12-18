@@ -104,6 +104,10 @@ weapon.fire = function (g) {
     code: `weapon.fire = function (g) {
   var es = g.enemies(2);
   for (var i = 0; i < es.length; i++) g.shot({ toward: es[i].id, motion: "boomerang", speed: 360, life: 1.6, radius: 12, pierce: 10, damage: 1, shape: "ring" });
+};
+// 縫い留められた・凍えた敵（影縫い・凍える吐息の印）には、月光の焼きが残る
+weapon.hit = function (g, e) {
+  if (e.marks["縫い"] || e.marks["凍え"]) g.mark(e.id, { kind: "dot", name: "月光", seconds: 1.5, power: 0.6 });
 };`,
   },
   {
@@ -111,6 +115,10 @@ weapon.fire = function (g) {
     effect: "主人公から種が渦巻き状に広がる", color: "#9ad06a", glyph: "種", cooldown: 1.8, might: 2,
     code: `weapon.fire = function (g) {
   for (var i = 0; i < 6; i++) g.shot({ motion: "spiral", angle: i * 1.047, speed: 110, spin: 2.5, life: 2.2, radius: 8, pierce: 2, damage: 0.9, shape: "glyph", glyph: "種" });
+};
+// 朽ちかけた敵（朽ちの霧の印）に当たると、朽ちを1つ重ねる
+weapon.hit = function (g, e) {
+  if (e.marks["朽ち"]) g.mark(e.id, { kind: "dot", name: "朽ち", seconds: 2, power: 0.5, stacks: 1 });
 };`,
   },
   {
@@ -123,7 +131,7 @@ weapon.fire = function (g) {
 };
 weapon.fire = function (g) {
   var e = g.enemies(1)[0];
-  if (e) g.shot({ toward: e.id, motion: "homing", speed: 300, turn: 5, radius: 7, life: 2, damage: 1.2, shape: "dot" });
+  if (e) g.shot({ toward: e.id, motion: "homing", speed: 300, turn: 5, radius: 7, life: 2, damage: 1.2, shape: "dot", mark: { kind: "weak", name: "祈り", seconds: 2, power: 0.25 } });
 };`,
   },
   {

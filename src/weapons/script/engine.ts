@@ -345,7 +345,14 @@ export class ScriptCore {
       this.hitsThisSec += 1;
       this.hits.push(snap(e, w.player));
     }
-    if (killed && this.box.hooks.has("kill") && this.kills.length < LIMITS.eventsPerCall) this.kills.push(snap(e, w.player));
+    if (killed) this.notifyKill(e, w.player);
+  }
+
+  // 倒れた敵を kill で知らせる。自分で倒したときのほか、自分の印が付いた敵を別の武器や継続ダメージが倒したときも呼ばれる
+  notifyKill(e: Enemy, player: Vec): void {
+    if (!this.box.hooks.has("kill") || this.kills.length >= LIMITS.eventsPerCall) return;
+    if (this.kills.some((k) => k.id === e.id)) return;
+    this.kills.push(snap(e, player));
   }
 
   dispose(): void {

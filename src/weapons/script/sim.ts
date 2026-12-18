@@ -105,6 +105,7 @@ export function runSim(code: string, cooldown: number, unit: number, seed = 1): 
     if (e.hp <= 0) {
       e.dead = true;
       rep.kills += 1;
+      core.notifyKill(e, player); // 継続ダメージで倒れたときも（ゲームと同じ）
       return true;
     }
     return false;
