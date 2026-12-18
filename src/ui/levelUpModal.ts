@@ -140,6 +140,10 @@ export function askLevelUp<R>(
     buttons = upgrades.map((w, i) => upgradeButton(w, i, () => chooseUpgrade(i)));
     upgradeList.replaceChildren(...buttons);
     upgradeSection.classList.toggle("hidden", upgrades.length === 0);
+    // 武器はあるのに強化できるものがない（全部最大レベル）ときは、理由を出す
+    const noUp = owned.length > 0 && upgrades.length === 0;
+    status.textContent = noUp ? "持っている武器はすべて最大レベルです。新しい言葉で次の武器を" : "";
+    status.classList.toggle("hidden", !noUp);
 
     input.value = "";
     input.addEventListener("input", refresh);

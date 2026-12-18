@@ -198,7 +198,8 @@ export class GameScene extends Phaser.Scene {
       const d2 = dx * dx + dy * dy;
       if (d2 >= (PLAYER.radius + e.radius) ** 2) continue;
       if (!e.boss) {
-        if (crowd++ < RISK.contactMax) hurt += e.contactDps * dt;
+        // 武器が1本だけの間は、どの武器が出ても序盤で詰まないよう接触ダメージを半分にする
+        if (crowd++ < RISK.contactMax) hurt += e.contactDps * dt * (this.weapons.length < 2 ? RISK.firstWeaponContact : 1);
         this.lastHurtBy = "敵の群れ";
       } else if (this.bossHitCd <= 0) {
         hurt += e.contactDps * BOSS_HIT.damageRate;
@@ -448,7 +449,7 @@ export class GameScene extends Phaser.Scene {
           async (word, signal) => generateWeapon(word, await getGeneratorDeps(), { signal }),
           upgrades,
           this.weapons.map((w) => ({ name: w.spec.name, maxed: w.maxed })),
-          first ? { title: "最初の武器", lead: "武器にしたい言葉を入力してください（どんな言葉でも武器になります）" } : undefined,
+          first ? { title: "最初の武器", lead: "敵の群れから5分生き延びよう。あなたの言葉が最初の武器になります（どんな言葉でも）" } : undefined,
         );
         if (choice.kind === "new") await this.addGeneratedWeapon(choice.result);
         else await this.upgradeWeapon(candidates[choice.index]);

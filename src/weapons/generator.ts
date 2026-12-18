@@ -73,8 +73,15 @@ export function fallbackWeapon(input: string, hideName = false): ReadyWeapon {
       description: ja ? "言葉にならない力を宿した武器" : "A weapon of unspoken power",
     };
   }
-  const r = forge(spec, tierOf(spec.might, mockLuck(input)));
-  return r.ok ? r.weapon : starterWeapon();
+  const tier = tierOf(spec.might, mockLuck(input));
+  // 測定は実際の時間で打ち切るので、端末が重いと手書きの武器でも落ちることがある。1回だけ測り直す
+  const r = forge(spec, tier);
+  if (r.ok) return r.weapon;
+  const again = forge(spec, tier);
+  if (again.ok) return again.weapon;
+  // それでもだめなら動きだけ最初の武器にし、名前と説明はプレイヤーの言葉のまま残す
+  const s = starterWeapon();
+  return { ...s, spec: { ...s.spec, key: spec.key, name: spec.name, description: spec.description } };
 }
 
 // Claude に1回聞く。失敗は理由の種類にして返す
