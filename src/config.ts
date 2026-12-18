@@ -12,11 +12,11 @@ export const PLAYER = {
 
 export const ENEMY = {
   radius: 11, // 大きさ1倍のときの当たり判定の半径
-  // HP = baseHp + hpPerMinute × 分 + hpPerMinuteSq × 分²（0分12 → 1分24 → 3分68 → 5分140）
+  // HP = baseHp + hpPerMinute × 分 + hpPerMinuteSq × 分²（0分12 → 1分20 → 3分51 → 5分100）
   // 序盤は軽く、武器が揃う後半ほど伸びる曲線。後半が一撃だと武器の強さの差が出ない
   baseHp: 12,
-  hpPerMinute: 8,
-  hpPerMinuteSq: 3.5, // 5分目で約150（武器が揃った後半に、雑魚も脅威として残るように）
+  hpPerMinute: 6,
+  hpPerMinuteSq: 2.3, // 5分目で約100（武器が揃った後半に、雑魚も脅威として残るように）
   baseSpeed: 60,
   speedPerMinute: 14, // 5分目には一番速い敵（蝙蝠）が主人公より速くなり、逃げ回るだけでは済まない
   contactDps: 8, // 接触中に1体あたり毎秒受けるダメージ（ボスは BOSSES の値）
@@ -37,7 +37,7 @@ export const ENEMY_KINDS = [
 export const BOSSES = [
   { sprite: "ogre", name: "オーガ", at: 90, hp: 600, xp: 15, size: 2, speed: 0.7, contactDps: 20 },
   { sprite: "lich", name: "死霊の魔術師", at: 180, hp: 2000, xp: 40, size: 2.5, speed: 0.6, contactDps: 30 },
-  { sprite: "dragon", name: "ドラゴン", at: 240, hp: 8000, xp: 100, size: 3, speed: 0.5, contactDps: 35, pause: 10 },
+  { sprite: "dragon", name: "ドラゴン", at: 240, hp: 6000, xp: 100, size: 3, speed: 0.5, contactDps: 35, pause: 10 },
 ] as const;
 
 // 湧き間隔（秒）と一度に湧く数。時間経過で線形に変化する。
@@ -55,7 +55,7 @@ export const RISK = {
   payFloorFirst: 0.7, // 武器が1本だけの間の下限（最初の1本が代償の武器でも序盤で詰まないように）
   payNear: 150, // この距離に敵がいないときは払わない（何も倒さずに払い続けないように）
   stillAfter: 2, // 立ち止まってこの秒数を過ぎると…
-  stillSpeedUp: 1.0, // 雑魚を速く寄せても武器に早く倒されるだけで得になるため、罰はボスの突進で与える（BOSS_CHARGE.everyStill） // 敵がこの倍率で速く寄ってくる（動かないのが一番強い、を防ぐ）
+  stillSpeedUp: 1.0, // 雑魚を速く寄せても武器に早く倒されるだけで得になるため、罰はボスの突進で与える（BOSS_CHARGE.everyStill）
   contactMax: 3, // 通常の敵の接触ダメージは同時にこの体数分まで（囲まれても抜け出す時間を残す）
   firstWeaponContact: 0.5, // 武器が1本だけの間の、通常の敵の接触ダメージの倍率
   gemMax: 150, // 場のジェムがこれを超えたら、古いものを近くのジェムにまとめる（大きなジェムになる）
@@ -77,7 +77,7 @@ export const BOSS_HIT = {
 // ボスの突進。止まって向きを赤い線で知らせてから、まっすぐ走る（逃げ回るだけ・張り付くだけでは済まないように）
 export const BOSS_CHARGE = {
   every: 6, // 歩く秒数
-  everyStill: 2, // 主人公が立ち止まっている間の歩く秒数（動かないと突進を浴び続ける）
+  everyStill: 3, // 主人公が立ち止まっている間の歩く秒数（動かないと突進を浴び続ける）
   overdue: 15, // 次のボスの時刻をこれだけ過ぎても前のボスが生きていたら、前のボスは去り次が出る
   windup: 0.8, // 止まって狙う秒数
   dash: 1, // 走る秒数
