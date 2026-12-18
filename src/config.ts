@@ -37,7 +37,7 @@ export const ENEMY_KINDS = [
 export const BOSSES = [
   { sprite: "ogre", name: "オーガ", at: 90, hp: 600, xp: 15, size: 2, speed: 0.7, contactDps: 20 },
   { sprite: "lich", name: "死霊の魔術師", at: 180, hp: 2000, xp: 40, size: 2.5, speed: 0.6, contactDps: 30 },
-  { sprite: "dragon", name: "ドラゴン", at: 240, hp: 5000, xp: 100, size: 3, speed: 0.5, contactDps: 45 },
+  { sprite: "dragon", name: "ドラゴン", at: 240, hp: 5000, xp: 100, size: 3, speed: 0.5, contactDps: 45, pause: 20 },
 ] as const;
 
 // 湧き間隔（秒）と一度に湧く数。時間経過で線形に変化する。
@@ -46,12 +46,12 @@ export const SPAWN = {
   intervalEnd: 0.25,
   batchStart: 1,
   batchEnd: 4, // 終盤に画面が敵で埋まり、ボスも逃げ道も見えなくなるのを防ぐ
-  bossPause: 8, // ボスが出てから通常の敵を湧かせない秒数（ボス戦を主役にする）
+  bossPause: 8, // ボスが出てから（ボスに pause があればその秒数）通常の敵を湧かせない秒数（ボス戦を主役にする）
 };
 
 // 動き方で差が出るようにする調整
 export const RISK = {
-  payFloor: 0.4, // 武器の代償（g.pay）はこの割合の HP より下では払わない
+  payFloor: 0.5, // 武器の代償（g.pay）はこの割合の HP より下では払わない
   payFloorFirst: 0.7, // 武器が1本だけの間の下限（最初の1本が代償の武器でも序盤で詰まないように）
   payNear: 150, // この距離に敵がいないときは払わない（何も倒さずに払い続けないように）
   stillAfter: 2, // 立ち止まってこの秒数を過ぎると…

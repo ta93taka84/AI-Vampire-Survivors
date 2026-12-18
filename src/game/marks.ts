@@ -10,6 +10,7 @@ export const MARKS = {
   bossMove: 0.2, // ボスは引く・押すで動きにくい
   fleeSpeed: 0.8, // 逃げるときは普段の速さのこの倍率
   maxWeak: 1, // 受けるダメージの増える割合の上限（2倍まで）
+  dotStacks: 4, // 継続ダメージが重ねで強くなるのはここまで（試しの戦闘の硬い敵だけが重ねを溜めて強く測られるのを防ぐ）
 };
 
 const CONTROL = new Set(["stop", "pull", "push", "flee"]);
@@ -39,7 +40,7 @@ export function stepMarks(e: Enemy, dt: number, onDot: (e: Enemy, amount: number
   if (e.marks.length === 0) return;
   for (const m of e.marks) {
     m.left -= dt;
-    if (m.kind === "dot" && m.dps > 0) onDot(e, m.dps * m.stacks * dt, m.source);
+    if (m.kind === "dot" && m.dps > 0) onDot(e, m.dps * Math.min(m.stacks, MARKS.dotStacks) * dt, m.source);
   }
   e.marks = e.marks.filter((m) => m.left > 0);
 }

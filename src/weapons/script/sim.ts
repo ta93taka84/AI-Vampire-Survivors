@@ -19,7 +19,7 @@ export const SIM = {
   hurtEvery: 1, // 毎秒この量のダメージを受けたことにする
   hurtAmount: 5,
   playerHp: 100,
-  payFloor: 0.4, // ゲーム（config.ts の RISK.payFloor）と同じ。代償はこの割合より下では払わない
+  payFloor: 0.5, // ゲーム（config.ts の RISK.payFloor）と同じ。代償はこの割合より下では払わない
   playerMaxHp: 100,
   near: 320, // 状態の効き目を数える範囲（主人公からの距離）
   // 状態・回復・代償をダメージに換算する重み（10秒間の合計に対して）

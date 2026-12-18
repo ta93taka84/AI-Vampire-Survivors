@@ -368,7 +368,8 @@ export function nearest(p: Vec, enemies: Enemy[], n: number): Enemy[] {
   const best: { e: Enemy; d: number }[] = [];
   for (const e of enemies) {
     if (e.dead) continue;
-    const d = d2(e, p);
+    // 中心ではなく体の縁までの距離で比べる（大きいボスが、近くの雑魚の陰で狙われなくなるのを防ぐ）
+    const d = Math.max(0, Math.sqrt(d2(e, p)) - e.radius);
     if (best.length < n) {
       best.push({ e, d });
       best.sort((a, b) => a.d - b.d);

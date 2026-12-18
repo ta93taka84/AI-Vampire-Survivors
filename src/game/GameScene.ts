@@ -272,7 +272,7 @@ export class GameScene extends Phaser.Scene {
       this.nextBoss += 1;
       this.enemies.push(this.makeEnemy(around(), boss.sprite, boss.size, boss.hp, baseSpeed * boss.speed, boss.xp, boss.contactDps, boss.name));
       showAreaName(`${boss.name}が現れた`, true);
-      this.spawnPause = SPAWN.bossPause;
+      this.spawnPause = "pause" in boss ? boss.pause : SPAWN.bossPause; // 最後のドラゴンは長めに一騎打ちにする
     }
     if (this.spawnPause > 0) {
       this.spawnPause -= dt;
