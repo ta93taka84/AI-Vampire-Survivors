@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { BOSS_HIT, BOSSES, EFFECTS, ENEMY, ENEMY_KINDS, PLAYER, RECOVERY, RUN_SECONDS, SPAWN, VIEW, WEAPON_SLOTS, XP } from "../config";
+import { BOSS_HIT, BOSSES, EFFECTS, ENEMY, ENEMY_KINDS, PLAYER, RECOVERY, RISK, RUN_SECONDS, SPAWN, VIEW, WEAPON_SLOTS, XP } from "../config";
 import { showAreaName, showBrokenToast, showStartHint, showMaxLevelToast, showResult, showUpgradeToast, showWeaponToast, updateHud } from "../ui/hud";
 import { showAwakening } from "../ui/awakenModal";
 import { AWAKEN_BONUS, generateAwakening } from "../weapons/awaken";
@@ -56,6 +56,7 @@ export class GameScene extends Phaser.Scene {
   private bossHitCd = 0; // ボスに当たったあとの無敵の残り秒数
   private lastHurtBy = ""; // 死因の表示用（最後にダメージを受けた相手）
   private sepGrid = new Map<number, Enemy[]>(); // separateEnemies の近傍表（使い回す）
+  private stillTime = 0; // 立ち止まっている秒数
   private level = 1;
   private xp = 0;
   private kills = 0;
@@ -84,6 +85,7 @@ export class GameScene extends Phaser.Scene {
     this.spawnPause = 0;
     this.bossHitCd = 0;
     this.lastHurtBy = "";
+    this.stillTime = 0;
     this.level = 1;
     this.xp = 0;
     this.kills = 0;
@@ -110,8 +112,9 @@ export class GameScene extends Phaser.Scene {
       damage: (e, amount, flash, src) => this.damageEnemy(e, amount * weakness(e), flash, src),
       heal: (n) => this.heal(n),
       pay: (n) => {
-        // 代償：HP を払う（1 未満にはしない）
-        this.player.hp = Math.max(1, this.player.hp - n);
+        // 代償：HP を払う。最大 HP の一定割合より下では払わない（払い続けて瀕死に張り付かないように）
+        const floor = PLAYER.maxHp * RISK.payFloor;
+        if (this.player.hp > floor) this.player.hp = Math.max(floor, this.player.hp - n);
       },
       objectCount: () => this.weapons.reduce((sum, w) => sum + w.objectCount, 0),
     };
@@ -169,6 +172,8 @@ export class GameScene extends Phaser.Scene {
     p.x += mv.x * PLAYER.speed * dt;
     p.y += mv.y * PLAYER.speed * dt;
     this.moving = mv.x !== 0 || mv.y !== 0;
+    this.stillTime = this.moving ? 0 : this.stillTime + dt;
+    const chase = this.stillTime > RISK.stillAfter ? RISK.stillSpeedUp : 1;
     if (mv.x !== 0) this.facingLeft = mv.x < 0;
     if (this.moving) {
       const m = Math.hypot(mv.x, mv.y) || 1;
@@ -180,18 +185,19 @@ export class GameScene extends Phaser.Scene {
 
     // 敵の移動・状態（武器が付けた印）・接触ダメージ
     let hurt = 0;
+    let crowd = 0; // 触れている通常の敵の数
     this.bossHitCd = Math.max(0, this.bossHitCd - dt);
     for (const e of this.enemies) {
       stepMarks(e, dt, (en, amount, src) => this.damageEnemy(en, amount * weakness(en), false, src));
       if (e.dead) continue;
-      moveEnemy(e, p, dt, e.speed);
+      moveEnemy(e, p, dt, e.speed * chase);
       e.hitFlash = Math.max(0, e.hitFlash - dt);
       const dx = p.x - e.x;
       const dy = p.y - e.y;
       const d2 = dx * dx + dy * dy;
       if (d2 >= (PLAYER.radius + e.radius) ** 2) continue;
       if (!e.boss) {
-        hurt += e.contactDps * dt;
+        if (crowd++ < RISK.contactMax) hurt += e.contactDps * dt;
         this.lastHurtBy = "敵の群れ";
       } else if (this.bossHitCd <= 0) {
         hurt += e.contactDps * BOSS_HIT.damageRate;
@@ -379,6 +385,17 @@ export class GameScene extends Phaser.Scene {
 
   private collectGems(dt: number): void {
     const p = this.player;
+    // ジェムが溜まりすぎたら、古いものを一番近いジェムに足して大きなジェムにする（拾いに行く価値のある的にする）
+    while (this.gems.length > RISK.gemMax) {
+      const old = this.gems.shift()!;
+      let best = this.gems[0];
+      let bd = Infinity;
+      for (const g of this.gems) {
+        const d = (g.x - old.x) ** 2 + (g.y - old.y) ** 2;
+        if (d < bd) { bd = d; best = g; }
+      }
+      best.value += old.value;
+    }
     this.gems = this.gems.filter((gem) => {
       const dx = p.x - gem.x;
       const dy = p.y - gem.y;
