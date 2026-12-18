@@ -9,23 +9,28 @@ import { ScriptBox } from "./sandbox";
 export const SIM = {
   seconds: 10,
   dt: 1 / 30,
-  small: { count: 40, hp: 300, softHp: 60, speed: 50, radius: 11 },
+  small: { count: 40, hp: 300, softHp: 60, softSpread: 60, speed: 50, radius: 11 }, // 柔らかい敵の HP は softHp±softSpread/2 に散らす（ちょうどの値で倒せる・倒せないの崖を作らない）
   tank: { count: 2, hp: 600, speed: 30, radius: 22 },
-  circleSeconds: 5, // 前半は円を描いて歩き、後半は止まる
+  circleSeconds: 5, // 前半は円を描いて歩き、後半は近くの敵の重心から逃げる（実際のプレイヤーの動きに近づける）
+  fleeSpeed: 150,
+  fleeNear: 260,
   circleRadius: 120,
   circleSpeed: 1.5, // ラジアン毎秒（約 180px/秒）
   hurtEvery: 1, // 毎秒この量のダメージを受けたことにする
   hurtAmount: 5,
-  playerHp: 60,
+  playerHp: 100,
+  payFloor: 0.4, // ゲーム（config.ts の RISK.payFloor）と同じ。代償はこの割合より下では払わない
   playerMaxHp: 100,
   near: 320, // 状態の効き目を数える範囲（主人公からの距離）
   // 状態・回復・代償をダメージに換算する重み（10秒間の合計に対して）
-  worth: { stop: 15, slow: 10, move: 8, weak: 4, heal: 3, pay: 3 }, // weak は他の武器の分も強くするので数える
+  // 2026-12-18 に後半を「逃げる」にして当たる量が約 2.2 分の 1 になったので、目標と一緒に 0.45 倍にした（旧: 15, 10, 8, 4, 3, 3）
+  worth: { stop: 6.75, slow: 4.5, move: 3.6, weak: 1.8, heal: 1.35, pay: 1.35 }, // weak は他の武器の分も強くするので数える
 };
 
 // 強さの目標（10秒で与える「ダメージ換算」の合計。基準ダメージ BASE_DAMAGE のとき）。
 // tier 0 → low、tier 1 → high。旧方式の武器（強さの下限 1.2・上限 2.6）を同じ試しの戦闘で測った中央値 1339・9960 に合わせた（2026-12-16、モックの言葉28個）
-export const TARGET = { low: 1350, high: 10000 };
+// 2026-12-18：試しの戦闘の後半を「逃げる」に変えて全体の当たる量が約 2.2 分の 1 になったため、倍率が変わらないよう 1350・10000 から下げた
+export const TARGET = { low: 560, high: 4600 };
 // 上限は 8 倍（1発しか撃たない武器が一撃で敵を倒しすぎないように。2026-12-16 の実データで 20 倍に張り付く武器があった）
 export const SCALE_RANGE = { min: 0.05, max: 8 };
 const OVERPOWER = 1.0; // 状態・回復だけで目標を超えたら不合格（ダメージの倍率では弱められない）
@@ -76,7 +81,7 @@ export function runSim(code: string, cooldown: number, unit: number, seed = 1): 
   const spawn = (kind: { hp: number; speed: number; radius: number }, near: boolean): Enemy => {
     const a = rng() * Math.PI * 2;
     // 雑魚の半分は柔らかい（倒した時の効果を測るため）。残りは硬め（倒しすぎで当たる数が減り、倍率と強さが比例しなくなるのを防ぐ）
-    const hp = kind === SIM.small && nextId % 2 === 0 ? SIM.small.softHp : kind.hp;
+    const hp = kind === SIM.small && nextId % 2 === 0 ? SIM.small.softHp + (rng() - 0.5) * SIM.small.softSpread : kind.hp;
     const r = near ? 140 + rng() * 120 : 260 + rng() * 140;
     return {
       id: nextId++, x: player.x + Math.cos(a) * r, y: player.y + Math.sin(a) * r, hp, maxHp: hp,
@@ -117,7 +122,7 @@ export function runSim(code: string, cooldown: number, unit: number, seed = 1): 
       rep.heal += v;
     },
     pay: (n) => {
-      const v = Math.min(n, player.hp - 1);
+      const v = Math.min(n, player.hp - player.maxHp * SIM.payFloor);
       if (v <= 0) return;
       player.hp -= v;
       rep.pay += v;
@@ -131,8 +136,22 @@ export function runSim(code: string, cooldown: number, unit: number, seed = 1): 
     const dt = SIM.dt;
     time += dt;
     healBudget = Math.min(LIMITS.healPerCall, healBudget + LIMITS.healPerCall * dt);
-    const moving = time < SIM.circleSeconds;
-    if (moving) {
+    const moving = true;
+    if (time >= SIM.circleSeconds) {
+      // 近くの敵の重心の反対へ逃げる
+      let cx = 0, cy = 0, n = 0;
+      for (const e of enemies) {
+        if (e.dead || (e.x - player.x) ** 2 + (e.y - player.y) ** 2 > SIM.fleeNear ** 2) continue;
+        cx += e.x; cy += e.y; n++;
+      }
+      if (n > 0) {
+        const fx = player.x - cx / n, fy = player.y - cy / n, d = Math.hypot(fx, fy) || 1;
+        dirX = fx / d;
+        dirY = fy / d;
+        player.x += dirX * SIM.fleeSpeed * dt;
+        player.y += dirY * SIM.fleeSpeed * dt;
+      }
+    } else {
       const a = time * SIM.circleSpeed;
       const nx = Math.cos(a) * SIM.circleRadius, ny = Math.sin(a) * SIM.circleRadius;
       const d = Math.hypot(nx - player.x, ny - player.y) || 1;
