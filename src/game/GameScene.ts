@@ -165,6 +165,7 @@ export class GameScene extends Phaser.Scene {
       xpToNext: XP.toNext(this.level),
       weapons: this.weapons.map((w) => ({ name: `${w.awakened ? "★" : ""}${w.spec.name}`, level: w.level })),
       boss: this.bossState(),
+      payFloor: this.weapons.length < 2 ? RISK.payFloorFirst : RISK.payFloor,
     });
   }
 
@@ -496,6 +497,7 @@ export class GameScene extends Phaser.Scene {
   private async awakenWeapon(w: Weapon, before: LevelStats): Promise<void> {
     const oldName = w.spec.name;
     const oldEffect = w.spec.effect;
+    const oldScale = w.ready.scale;
     this.cameras.main.flash(600, 255, 211, 107);
     await showAwakening(oldName, async (signal) => {
       const r = await generateAwakening(w.ready, await getGeneratorDeps(), signal);
@@ -503,10 +505,13 @@ export class GameScene extends Phaser.Scene {
       w.awaken(r.weapon);
       const after = w.levelStats(w.level);
       // レベルの伸びと覚醒の上乗せを分けて書く（何が覚醒で変わったか分かるように）
-      const lvOnly = w.levelStats(w.level, false);
-      const lvPct = Math.round((lvOnly.damage / before.damage - 1) * 100);
+      // レベルの伸びはレベルの式だけで出す（測り直した倍率の変化は別に書く）
+      const lvPct = Math.round(((1 + 0.2 * (w.level - 1)) / (1 + 0.2 * (w.level - 2)) - 1) * 100);
+      const scalePct = Math.round((w.ready.scale / oldScale - 1) * 100);
+      const parts = [`レベル +${lvPct}%`, `覚醒 +${Math.round((AWAKEN_BONUS.damage - 1) * 100)}%`];
+      if (Math.abs(scalePct) >= 2) parts.push(`動きの測り直し ${scalePct > 0 ? "+" : ""}${scalePct}%`);
       const changes = [
-        `威力 ${before.damage.toFixed(1)}→${after.damage.toFixed(1)}（レベル +${lvPct}%・覚醒 +${Math.round((AWAKEN_BONUS.damage - 1) * 100)}%）`,
+        `威力 ${before.damage.toFixed(1)}→${after.damage.toFixed(1)}（${parts.join("・")}）`,
         `間隔 ${before.cooldown.toFixed(2)}秒→${after.cooldown.toFixed(2)}秒`,
         w.spec.effect === oldEffect ? "効果：変化なし" : `効果：${w.spec.effect}`,
       ];

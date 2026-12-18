@@ -129,6 +129,8 @@ export function askLevelUp<R>(
     // 数字キー 1〜6 で強化先を選べる（入力欄に文字があるときは数字として入力する）
     const onDigit = (e: KeyboardEvent) => {
       if (e.target === input && input.value !== "") return;
+      // 武器ログ・日英テストが上に開いている間は、裏の入力画面を操作しない
+      if (!$("log").classList.contains("hidden") || !$("bias").classList.contains("hidden")) return;
       const n = Number(e.key);
       if (Number.isInteger(n) && n >= 1 && n <= upgrades.length) {
         e.preventDefault();

@@ -144,14 +144,14 @@ async function generateWeaponCore(
 ): Promise<GenerateResult> {
   const norm = normalizeForCache(input);
   const started = Date.now();
-  let keepSaved = false; // 保存済みの武器が測り直しで落ちたときは、作り直しても共有の保存を上書きしない
+  let keepSavedKey: string | null = null; // 保存済みの武器が測り直しで落ちたキー。作り直しても、このキーの共有の保存は上書きしない
 
   if (!opts.bypassCache) {
     const hit = await deps.store.getInput(norm);
     if (hit && hit.tier !== undefined) {
       const r = forgeTwice(hit, hit.tier);
       if (r.ok) return { weapon: r.weapon, source: "cache" };
-      keepSaved = true;
+      keepSavedKey = hit.key;
     }
   }
 
@@ -196,7 +196,7 @@ async function generateWeaponCore(
       const known = await deps.store.getKey(parsed.key);
       if (known && known.tier !== undefined) {
         const r = forgeTwice({ ...known, key: parsed.key, name: parsed.name, description: parsed.description, effect: parsed.effect }, known.tier);
-        if (!r.ok) keepSaved = true;
+        if (!r.ok) keepSavedKey = parsed.key;
         if (r.ok) {
           await deps.store.setInput(norm, r.weapon.spec);
           return { weapon: r.weapon, source: "llm", sharedKey: true };
@@ -212,13 +212,13 @@ async function generateWeaponCore(
       retry = { code: parsed.code, error: r.error };
       continue;
     }
-    if (!opts.bypassCache && !keepSaved) {
-      await deps.store.setKey(parsed.key, r.weapon.spec, {
+    if (!opts.bypassCache) {
+      if (parsed.key !== keepSavedKey) await deps.store.setKey(parsed.key, r.weapon.spec, {
         firstInput: norm, tier, might: parsed.might, luck, scale: r.weapon.scale, retried: attempt === 1,
         firstError: retry?.error ?? null, createdAt: Date.now(),
         modelTier: LLM.modelTier, claudeMs, totalMs: Date.now() - started,
       });
-      await deps.store.setInput(norm, r.weapon.spec);
+      await deps.store.setInput(norm, r.weapon.spec); // 言葉→武器の対応は新しい武器に付け替える
     }
     return { weapon: r.weapon, source: "llm", retried: attempt === 1, error: retry?.error };
   }

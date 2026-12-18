@@ -14,6 +14,7 @@ export interface HudState {
   xpToNext: number;
   weapons: { name: string; level: number }[];
   boss: { name: string; hp: number; maxHp: number } | null;
+  payFloor: number; // 武器の代償を払わない HP の割合（0〜1）
 }
 
 function formatTime(sec: number): string {
@@ -25,6 +26,7 @@ let lastWeaponsKey = "";
 
 export function updateHud(s: HudState): void {
   $("hp-bar").style.width = `${(Math.max(0, s.hp) / s.maxHp) * 100}%`;
+  (document.querySelector(".hp-floor") as HTMLElement).style.left = `${s.payFloor * 100}%`;
   $("hp-text").textContent = `HP ${Math.ceil(Math.max(0, s.hp))} / ${s.maxHp}`;
   // HP が少ないときは、バーを点滅させ画面の縁を赤くする
   const low = s.hp / s.maxHp < 0.3;

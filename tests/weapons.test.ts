@@ -271,6 +271,16 @@ describe("Claude での生成", () => {
     expect(calls.length).toBe(1); // 保存されていた壊れた武器は使わず作り直す
     expect(r.source).toBe("llm");
   });
+
+  it("保存済みの武器が落ちても、別のキーの新しい武器は保存する（落ちたキーは上書きしない）", async () => {
+    const store = new MemoryStore();
+    const bad = { ...validateSpec(reply())!, tier: 0.2, code: "weapon.fire = function (g) {};" };
+    await store.setInput("炎の鞭", bad);
+    const { sample } = fakeSample(() => reply({ key: "flame_lash" }));
+    await generateWeapon("炎の鞭", { sample, store, random: () => 0.5 });
+    expect(await store.getKey("flame_lash")).toBeTruthy();
+    expect((await store.getInput("炎の鞭"))?.key).toBe("flame_lash");
+  });
 });
 
 describe("プロンプト（インジェクション対策）", () => {
