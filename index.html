@@ -30,13 +30,13 @@
       <div class="panel">
         <h2 id="levelup-title">レベルアップ！</h2>
         <p id="levelup-lead">武器にしたい言葉を入力してください</p>
-        <input id="levelup-input" type="text" autocomplete="off" placeholder="例：炎の鞭 / fire whip" />
+        <input id="levelup-input" type="text" autocomplete="off" enterkeyhint="done" placeholder="例：炎の鞭 / fire whip" />
         <div class="meter"><span id="levelup-count"></span></div>
-        <button id="levelup-submit">決定（Enter）</button>
+        <button id="levelup-submit">決定<span class="key">（Enter）</span></button>
         <p id="levelup-status" class="status hidden"></p>
         <button id="levelup-skip" class="secondary hidden">待たずに代替武器にする</button>
         <div id="levelup-upgrade-section" class="hidden">
-          <p class="or">または、持っている武器を強化（入力欄が空なら数字キーでも選べます）</p>
+          <p class="or">または、持っている武器を強化<span class="key">（入力欄が空なら数字キーでも選べます）</span></p>
           <div id="levelup-upgrades" class="upgrade-list"></div>
         </div>
       </div>
@@ -60,7 +60,7 @@
         <ul id="awaken-changes" class="awaken-changes hidden"></ul>
         <p id="awaken-note" class="awaken-note hidden"></p>
         <button id="awaken-skip" class="secondary hidden">待たずに覚醒させる</button>
-        <button id="awaken-ok" class="hidden">続ける（Enter）</button>
+        <button id="awaken-ok" class="hidden">続ける<span class="key">（Enter）</span></button>
       </div>
     </div>
 
@@ -117,7 +117,7 @@
           <thead><tr><th>武器</th><th>ランク</th><th>与ダメージ</th><th>撃破</th></tr></thead>
           <tbody></tbody>
         </table>
-        <button id="result-retry">もう一度（R）</button>
+        <button id="result-retry">もう一度<span class="key">（R）</span></button>
       </div>
     </div>
 

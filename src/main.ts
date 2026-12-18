@@ -3,6 +3,7 @@ import { GameScene } from "./game/GameScene";
 import { setupSpeedButton } from "./game/speed";
 import { setupTouchStick } from "./game/touch";
 import { setupBiasPanel } from "./ui/biasPanel";
+import { setupTapGuard } from "./ui/tapGuard";
 import { setupWeaponLogPanel } from "./ui/weaponLogPanel";
 import { loadSandbox } from "./weapons/script/sandbox";
 
@@ -19,3 +20,4 @@ setupBiasPanel();
 setupWeaponLogPanel();
 setupSpeedButton(document.getElementById("speed-toggle") as HTMLButtonElement);
 setupTouchStick(document.getElementById("game")!);
+setupTapGuard();

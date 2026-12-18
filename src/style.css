@@ -160,6 +160,19 @@ html, body { overscroll-behavior: none; }
   .dev-button { min-height: 36px; padding: 4px 10px; font-size: 12px; }
   /* 開発用ボタンの列の下から画面を出す（ボタンが画面の題名に重ならないように） */
   .modal { padding-top: calc(max(12px, env(safe-area-inset-top, 0px)) + 108px); }
+  /* 指で操作するときはキーの案内を出さない */
+  .key { display: none; }
+  /* 通知は親指（スティック）の上ではなく、開発用ボタンの列の下に出す */
+  #toast { top: calc(max(12px, env(safe-area-inset-top, 0px)) + 112px); bottom: auto; }
+}
+/* 横向き・キーボードが出て高さが低いとき：上の余白を詰め、開発用ボタンは左下へ */
+@media (pointer: coarse) and (max-height: 500px) {
+  .modal { padding-top: max(12px, env(safe-area-inset-top, 0px)); }
+  /* 画面の左の空きに縦に並べる（中央の画面と重ねない） */
+  #dev-bar { top: auto; right: auto; left: max(8px, env(safe-area-inset-left, 0px)); bottom: max(8px, env(safe-area-inset-bottom, 0px)); flex-direction: column; }
+  .panel { padding: 12px 16px; }
+  .panel h2 { margin: 2px 0 6px; font-size: 18px; }
+  #toast { top: max(8px, env(safe-area-inset-top, 0px)); }
 }
 
 /* 覚醒画面 */
