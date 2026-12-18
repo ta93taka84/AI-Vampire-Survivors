@@ -10,7 +10,7 @@ import { CharacterLayer } from "./characters";
 import { Stage } from "./stage";
 import type { Biome } from "./stageLayout";
 import { gameSpeed } from "./speed";
-import { generateWeapon, starterWeapon } from "../weapons/generator";
+import { generateWeapon } from "../weapons/generator";
 import type { GenerateResult } from "../weapons/generator";
 import { getGeneratorDeps } from "../weapons/deps";
 import { normalizeForCache } from "../weapons/mock";
@@ -72,8 +72,8 @@ export class GameScene extends Phaser.Scene {
     this.enemies = [];
     this.gems = [];
     for (const w of this.weapons) w.dispose(); // やり直しのとき、前の箱を片付ける
-    this.weapons = [new Weapon(starterWeapon())];
-    showStartHint();
+    // 最初の武器もプレイヤーが言葉から作る（開始してすぐ入力画面を出す）
+    this.weapons = [];
     this.nextEnemyId = 1;
     this.dirX = 0;
     this.dirY = 1;
@@ -86,7 +86,7 @@ export class GameScene extends Phaser.Scene {
     this.level = 1;
     this.xp = 0;
     this.kills = 0;
-    this.pendingLevelUps = 0;
+    this.pendingLevelUps = 1; // 最初の武器を作る入力画面
     this.paused = false;
     this.ended = false;
     this.damageNumbers = new DamageNumbers(this);
@@ -405,6 +405,7 @@ export class GameScene extends Phaser.Scene {
     clearKeys();
     while (this.pendingLevelUps > 0) {
       this.pendingLevelUps -= 1;
+      const first = this.weapons.length === 0;
       const candidates = this.weapons.filter((w) => !w.maxed);
       // 選ぶ前に伸びが分かるよう、次のレベルの数値を添える
       const upgrades = candidates.map((w) => {
@@ -420,9 +421,11 @@ export class GameScene extends Phaser.Scene {
           async (word, signal) => generateWeapon(word, await getGeneratorDeps(), { signal }),
           upgrades,
           this.weapons.map((w) => ({ name: w.spec.name, maxed: w.maxed })),
+          first ? { title: "最初の武器", lead: "武器にしたい言葉を入力してください（どんな言葉でも武器になります）" } : undefined,
         );
         if (choice.kind === "new") await this.addGeneratedWeapon(choice.result);
         else await this.upgradeWeapon(candidates[choice.index]);
+        if (first) showStartHint();
       } else {
         if (candidates.length === 0) continue; // 全武器が最大レベル
         const i = await askUpgrade(upgrades);

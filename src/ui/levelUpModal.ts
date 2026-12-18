@@ -31,7 +31,10 @@ export function askLevelUp<R>(
   generate: (word: string, signal: AbortSignal) => Promise<R>,
   upgrades: UpgradeOption[],
   owned: OwnedWeapon[] = [],
+  text?: { title: string; lead: string },
 ): Promise<LevelUpChoice<R>> {
+  $("levelup-title").textContent = text?.title ?? "レベルアップ！";
+  $("levelup-lead").textContent = text?.lead ?? "武器にしたい言葉を入力してください";
   const modal = $("levelup");
   const input = $<HTMLInputElement>("levelup-input");
   const count = $("levelup-count");
