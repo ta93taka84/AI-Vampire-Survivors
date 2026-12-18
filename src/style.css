@@ -35,7 +35,7 @@ html, body {
 #weapons li { margin: 2px 0; }
 
 .modal {
-  position: fixed; inset: 0;
+  position: fixed; inset: 0; z-index: 20; /* 開発用のボタンより手前 */
   display: flex; align-items: center; justify-content: center;
   background: rgba(0, 0, 0, 0.6);
 }
@@ -136,14 +136,25 @@ html, body { overscroll-behavior: none; }
   .hud-row { gap: 12px; }
   .hp { width: 140px; }
   #time { font-size: 16px; }
-  #toast { top: 56px; font-size: 12px; }
+  /* 上に出すと武器一覧を隠すので、ボスのバーの上に出す */
+  #toast { top: auto; bottom: max(110px, calc(env(safe-area-inset-bottom, 0px) + 100px)); font-size: 12px; }
   #toast .title { font-size: 14px; }
   .panel { padding: 16px; }
   .panel h2 { font-size: 20px; }
 }
 /* タッチ端末ではキーボードで隠れないよう、モーダルを上寄せにする */
 @media (pointer: coarse) {
-  .modal { align-items: flex-start; padding-top: max(16px, env(safe-area-inset-top, 0px)); }
+  .modal { align-items: flex-start; padding-top: max(16px, env(safe-area-inset-top, 0px)); overflow-y: auto; }
+  /* キーボードが出ても強化を選べるよう、強化の欄を入力欄より上に出す */
+  #levelup .panel { display: flex; flex-direction: column; }
+  #levelup .panel h2 { order: -2; }
+  #levelup-upgrade-section { order: -1; }
+  .panel button { min-height: 44px; font-size: 16px; }
+  #hud { font-size: 14px; }
+  /* 親指で操作する下側から、開発用のボタンを右上に移す */
+  .dev-button { bottom: auto; top: calc(max(12px, env(safe-area-inset-top, 0px)) + 64px); padding: 4px 8px; font-size: 11px; }
+  #log-open { right: 84px; }
+  #speed-toggle { right: 152px; }
 }
 
 /* 覚醒画面 */

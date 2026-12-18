@@ -130,7 +130,7 @@ export function showWeaponToast(spec: WeaponSpec, rank: number, damage: number, 
   toastTimer = window.setTimeout(() => el.classList.add("hidden"), 4000);
 }
 
-function showToast(titleText: string, lines: string[]): void {
+function showToast(titleText: string, lines: string[], ms = 4000): void {
   const el = $("toast");
   const title = document.createElement("div");
   title.className = "title";
@@ -145,7 +145,7 @@ function showToast(titleText: string, lines: string[]): void {
   el.classList.remove("jackpot");
   el.classList.remove("hidden");
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el.classList.add("hidden"), 4000);
+  toastTimer = window.setTimeout(() => el.classList.add("hidden"), ms);
 }
 
 // 強化したとき、変わった数値を「前→後」で表示する
@@ -153,7 +153,8 @@ export function showUpgradeToast(name: string, fromLevel: number, before: LevelS
   const changes: string[] = [];
   if (after.damage !== before.damage) changes.push(`威力 ${before.damage.toFixed(1)}→${after.damage.toFixed(1)}`);
   if (after.cooldown !== before.cooldown) changes.push(`間隔 ${before.cooldown.toFixed(2)}秒→${after.cooldown.toFixed(2)}秒`);
-  showToast(`強化 Lv${fromLevel}→Lv${fromLevel + 1}：${name}`, [changes.join(" ／ ")]);
+  // 強化は頻繁なので短く出す（武器一覧を長く隠さない）
+  showToast(`強化 Lv${fromLevel}→Lv${fromLevel + 1}：${name}`, [changes.join(" ／ ")], 2500);
 }
 
 // 武器のコードが重すぎる・壊れていて止めたとき
