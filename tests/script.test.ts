@@ -184,3 +184,42 @@ describe("耐久（壊れたコードでもゲームは壊れない）", () => {
     }
   });
 });
+
+describe("箱の安全（16回目）", () => {
+  it("JSON や Object.prototype を書き換えても読み込みで例外にならない", async () => {
+    await loadSandbox();
+    for (const code of [
+      `Object.prototype.toJSON = function () { return { x: 1 }; }; weapon.fire = function (g) { g.shot({}); };`,
+      `JSON.stringify = function () { return "x"; }; weapon.fire = function (g) { g.shot({}); };`,
+    ]) {
+      const b = ScriptBox.create(code, 1);
+      if (!("error" in b)) {
+        expect(b.hooks.has("fire")).toBe(true);
+        b.dispose();
+      }
+    }
+  });
+  it("途中から毎回エラーになる武器は止まる", async () => {
+    await loadSandbox();
+    const b = ScriptBox.create(`weapon.tick = function (g) { if (g.time > 1) throw new Error("x"); };`, 1);
+    if ("error" in b) throw new Error(b.error);
+    for (let i = 0; i < 60; i++) b.call("tick", { cap: 40, time: i / 10, player: {}, enemies: [] }, i * 100);
+    expect(b.broken).toMatch(/エラーが続いて/);
+    b.dispose();
+  });
+});
+
+describe("箱の安全（16回目・重い再帰）", () => {
+  it("再帰＋try/finally は1回で止まり、長く固まらない", async () => {
+    await loadSandbox();
+    const b = ScriptBox.create(`function f(){ try{ f(); } finally { f(); } } weapon.fire = function (g) { g.shot({}); f(); };`, 1);
+    if ("error" in b) throw new Error(b.error);
+    const t0 = performance.now();
+    b.call("fire", { cap: 40, player: {}, enemies: [] }, 0);
+    b.call("fire", { cap: 40, player: {}, enemies: [] }, 10);
+    const ms = performance.now() - t0;
+    expect(b.broken).toMatch(/長すぎる/);
+    expect(ms).toBeLessThan(1500);
+    b.dispose();
+  });
+});

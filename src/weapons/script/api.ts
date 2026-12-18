@@ -4,11 +4,14 @@
 export const LIMITS = {
   codeChars: 4000, // コードの長さ
   memoryBytes: 4 * 1024 * 1024, // 箱1つのメモリ
-  stackBytes: 256 * 1024,
+  stackBytes: 32 * 1024, // 深いと、再帰＋try/finally で打ち切りが効くまで長くかかる
   callMs: 4, // 1回の呼び出しの時間（超えたらその回は打ち切り）
+  hardCallMs: 40, // 1回がこれを超えたら（打ち切りが遅れて効いた）その場で武器を止める
   loadMs: 50, // コードの読み込み
   budgetMsPerSec: 12, // 1秒あたりの合計時間
   overBudgetSeconds: 3, // 合計時間を超えた秒がこれだけ続いたら武器を止める
+  errorSeconds: 3, // 呼ばれた呼び出しが全部エラーの秒がこれだけ続いたら武器を止める
+  linesPerWeapon: 40, // 同時に描く線・爆発の数（超えた分は当たりだけ残して描かない）
   commandsPerCall: 40,
   eventsPerCall: 20, // hit・kill をまとめて渡す数
   hitsPerSec: 60,

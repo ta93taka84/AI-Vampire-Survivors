@@ -70,6 +70,9 @@ export class ScriptBox {
   private usedMs = 0; // この1秒で使った時間
   private windowStart = 0;
   private overSeconds = 0;
+  private windowErrors = 0;
+  private windowOk = 0;
+  private errorSeconds = 0;
   private run: QuickJSHandle | null = null;
   totalMs = 0; // 試しの戦闘で速さを測るため
   calls = 0;
@@ -94,12 +97,20 @@ export class ScriptBox {
       box.dispose();
       return { error: err };
     }
-    const names = box.eval(`JSON.stringify(Object.keys(weapon).filter(function (k) { return typeof weapon[k] === "function"; }))`, LIMITS.loadMs, true);
-    if (typeof names !== "string") {
+    // 関数の有無はフックごとに typeof で調べる（箱の中の JSON や Object.prototype が書き換えられていても読めるように）
+    try {
+      for (const h of HOOKS) {
+        const v = box.eval(`typeof weapon.${h} === "function" ? "y" : "n"`, LIMITS.loadMs, true);
+        if (typeof v === "object" && v) {
+          box.dispose();
+          return { error: v.error };
+        }
+        if (v === "y") box.hooks.add(h);
+      }
+    } catch (e) {
       box.dispose();
-      return { error: names?.error ?? "読み込めない" };
+      return { error: `読み込めない（${String(e).slice(0, 80)}）` };
     }
-    for (const h of JSON.parse(names) as string[]) if ((HOOKS as readonly string[]).includes(h)) box.hooks.add(h as Hook);
     if (box.hooks.size === 0) {
       box.dispose();
       return { error: "weapon.fire などの関数が1つもない" };
@@ -130,9 +141,14 @@ export class ScriptBox {
     if (!this.run || !this.hooks.has(hook)) return { ok: true, commands: [] };
     if (now - this.windowStart >= 1000) {
       this.overSeconds = this.usedMs > LIMITS.budgetMsPerSec ? this.overSeconds + 1 : 0;
+      // 呼ばれたのに全部エラーだった秒が続いたら、壊れたとして知らせる（途中から壊れる武器）
+      this.errorSeconds = this.windowErrors > 0 && this.windowOk === 0 ? this.errorSeconds + 1 : this.windowOk > 0 ? 0 : this.errorSeconds;
       this.usedMs = 0;
+      this.windowErrors = 0;
+      this.windowOk = 0;
       this.windowStart = now;
       if (this.overSeconds >= LIMITS.overBudgetSeconds) this.broken = "処理が重すぎる";
+      else if (this.errorSeconds >= LIMITS.errorSeconds) this.broken = "エラーが続いて動かない";
     }
     if (this.broken) return { ok: false, error: this.broken };
     const vm = this.vm;
@@ -147,11 +163,15 @@ export class ScriptBox {
     this.calls += 1;
     h.dispose();
     j.dispose();
+    // 打ち切りが効くまで長くかかった（try/finally の深い再帰など）。画面が固まるので1回で止める
+    if (ms > LIMITS.hardCallMs) this.broken = "1回の処理が長すぎる";
     if (r.error) {
       const e = errorText(vm.dump(r.error));
       r.error.dispose();
+      this.windowErrors += 1;
       return { ok: false, error: e };
     }
+    this.windowOk += 1;
     const out = vm.dump(r.value);
     r.value.dispose();
     if (typeof out !== "string" || out.length > LIMITS.outputChars) return { ok: false, error: "返り値が大きすぎる" };

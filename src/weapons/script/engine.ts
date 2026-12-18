@@ -328,12 +328,12 @@ export class ScriptCore {
     }
     const seg = { x1, y1, x2, y2 };
     for (const e of w.enemies) if (!e.dead && segD2(e, seg) < (c.width / 2 + e.radius) ** 2) this.strike(e, c.damage, c.mark, w, p);
-    this.lines.push({ ...seg, width: c.width, life: LINE_SHOW, color: c.color });
+    if (this.lines.length < LIMITS.linesPerWeapon) this.lines.push({ ...seg, width: c.width, life: LINE_SHOW, color: c.color });
   }
 
   private doBurst(c: BurstCmd, w: World, p: Params): void {
     for (const e of w.enemies) if (!e.dead && d2(e, c) < (c.radius + e.radius) ** 2) this.strike(e, c.damage, c.mark, w, p);
-    this.bursts.push({ x: c.x, y: c.y, radius: c.radius, life: BURST_SHOW, color: c.color });
+    if (this.bursts.length < LIMITS.linesPerWeapon) this.bursts.push({ x: c.x, y: c.y, radius: c.radius, life: BURST_SHOW, color: c.color });
   }
 
   // 1回の命中：ダメージ、状態、hit・kill の知らせ

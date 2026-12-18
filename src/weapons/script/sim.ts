@@ -264,8 +264,9 @@ export function measure(code: string, cooldown: number, tier: number, seed = 1):
 }
 
 function problem(r: SimReport): string | null {
-  if (r.broken) return r.broken;
+  // エラーが続いて止まったときは、作り直しに役立つ元のエラーを返す
   if (r.calls > 0 && r.errors > r.calls / 2) return `実行時エラー: ${r.lastError}`;
+  if (r.broken) return r.lastError ? `${r.broken}（${r.lastError}）` : r.broken;
   if (r.damage <= 0 && r.utility <= 0) return "何も起きない（敵に当たらない・効果がない）";
   return null;
 }

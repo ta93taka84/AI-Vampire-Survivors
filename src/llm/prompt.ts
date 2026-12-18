@@ -19,7 +19,7 @@ Commands (values clamped; damage is a multiplier 0-5, rescaled by the game):
   heal(n) (all weapons ≤${LIMITS.healPerCall} HP/s)  pay(n) spend player HP (≤${LIMITS.payPerSec}/s) to get stronger
   fx({kind:"ring"|"spark"|"text",x,y,color,text≤4,size 4-80,life 0.1-1}) visual only
 Limits: ${LIMITS.commandsPerCall} commands/call, ${LIMITS.objectsPerWeapon} objects, ~${LIMITS.callMs} ms/call.
-Strength is auto-measured and rescaled: make it distinctive, not strong.`;
+Strength is auto-measured at level 1 and rescaled: make it distinctive, not strong. Don't multiply object counts by g.level or g.time (the game scales damage by level).`;
 
 const JSON_RULES = `Text language: the game is Japanese. Any kana/kanji in the player text (kanji-only like "拳" too), or no words at all (emoji, symbols, numbers) -> Japanese. Otherwise the player text's language.`;
 
