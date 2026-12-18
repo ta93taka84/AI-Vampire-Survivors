@@ -31,6 +31,8 @@ export const SCALE_RANGE = { min: 0.05, max: 8 };
 const OVERPOWER = 1.0; // 状態・回復だけで目標を超えたら不合格（ダメージの倍率では弱められない）
 // 止める・動かす効果の量の上限（敵×秒、10秒間）。段階によらない。近くの敵をずっと止め続ける武器は無敵になるため
 export const CONTROL_CAP = 120;
+// 上限をわずかに超えただけでやり直す（応答待ちがほぼ倍になる）のを避けるゆとり
+export const CONTROL_SLACK = 1.1;
 const SEARCH_STEPS = 8; // 状態だけで目標のこの倍を超えたら不合格（倍率では弱められない）
 
 export interface SimReport {
@@ -208,7 +210,7 @@ export function measure(code: string, cooldown: number, tier: number, seed = 1):
   const bad = problem(first);
   if (bad) return { ok: false, error: bad, report: first };
   const control = first.stop + first.move * 0.5;
-  if (control > CONTROL_CAP) return { ok: false, error: `敵を止める・動かす効果が強すぎる（${Math.round(control)} / 上限 ${CONTROL_CAP}。時間・範囲・回数を減らす）`, report: first };
+  if (control > CONTROL_CAP * CONTROL_SLACK) return { ok: false, error: `敵を止める・動かす効果が強すぎる（${Math.round(control)} / 上限 ${CONTROL_CAP}。時間・範囲・回数を減らす）`, report: first };
   if (first.utility > target * OVERPOWER) return { ok: false, error: "敵を止める・遅くする・回復する効果が強すぎる（時間か範囲を減らす）", report: first };
   if (first.damage <= 0) {
     // ダメージのない武器（状態・回復だけ）は倍率が意味を持たない。効き目が目標の 1/4 以上なら合格

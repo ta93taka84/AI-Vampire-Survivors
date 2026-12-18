@@ -149,7 +149,7 @@ export async function generateWeapon(
 
     const parsed = validateSpec(ans.raw);
     if (!parsed) {
-      retry = { code: codeOf(ans.raw), error: "JSON の項目が足りない・形が違う（name, description, effect, cooldown, might, code が必要）" };
+      retry = { code: codeOf(ans.raw), error: "JSON の項目が足りない・形が違う（key, name, effect, cooldown, might, code が必要）" };
       continue;
     }
 

@@ -43,8 +43,9 @@ export function validateAwakening(raw: unknown): Awakening | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   const name = clean(r.name, NAME_MAX);
-  const description = clean(r.description, DESCRIPTION_MAX);
   const effect = clean(r.effect, EFFECT_MAX);
+  // 応答を短くするため Claude は effect だけ返す。description がなければ effect で補う（古い保存データは両方ある）
+  const description = clean(r.description, DESCRIPTION_MAX) ?? effect;
   if (!name || !description || !effect) return null;
   if (typeof r.code !== "string" || !r.code.trim() || r.code.length > LIMITS.codeChars) return null;
   return { name, description, effect, code: r.code };
@@ -96,7 +97,7 @@ export async function generateAwakening(
     if ((ans.raw as Record<string, unknown> | null)?.inappropriate === true) return fallbackResult(w, "fallback", "inappropriate");
     const awakening = validateAwakening(ans.raw);
     if (!awakening) {
-      retry = { code: "", error: "JSON の項目が足りない・形が違う（name, description, effect, code が必要）" };
+      retry = { code: "", error: "JSON の項目が足りない・形が違う（name, effect, code が必要）" };
       continue;
     }
     const weapon = applyAwakening(w, awakening);

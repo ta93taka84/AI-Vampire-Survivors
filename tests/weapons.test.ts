@@ -58,6 +58,12 @@ describe("スキーマ検証", () => {
     expect(s.glyph).toBe("炎の");
   });
 
+  it("description が無い応答（短くした指示文の形）は effect で補う", () => {
+    const s = validateSpec(reply({ description: undefined }))!;
+    expect(s.description).toBe(s.effect);
+    expect(buildWeaponPrompt("炎の鞭")).not.toContain('"description"');
+  });
+
   it("コードや効果の説明が無いもの、長すぎるコード、配列や null は弾く", () => {
     expect(validateSpec(reply({ code: "" }))).toBeNull();
     expect(validateSpec(reply({ code: 42 }))).toBeNull();

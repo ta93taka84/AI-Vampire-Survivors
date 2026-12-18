@@ -112,7 +112,7 @@ export function showWeaponToast(spec: WeaponSpec, rank: number, damage: number, 
   title.className = "title";
   title.textContent = `${label}：${spec.name}`;
   const desc = document.createElement("div");
-  desc.textContent = spec.description;
+  desc.textContent = spec.description === spec.effect ? "" : spec.description;
   const meta = document.createElement("div");
   meta.className = "meta";
   meta.textContent = `${spec.glyph ? `【${spec.glyph}】` : ""}${spec.effect} ／ 威力${damage.toFixed(1)} 間隔${spec.cooldown.toFixed(2)}秒`;

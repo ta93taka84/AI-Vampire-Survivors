@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildAwakenPrompt } from "../src/llm/prompt";
 import type { SampleFn, SampleOptions } from "../src/llm/runtime";
-import { fallbackAwakening, generateAwakening } from "../src/weapons/awaken";
+import { fallbackAwakening, generateAwakening, validateAwakening } from "../src/weapons/awaken";
 import { forge } from "../src/weapons/balance";
 import type { ReadyWeapon } from "../src/weapons/balance";
 import { resetRateLimit } from "../src/weapons/generator";
@@ -93,5 +93,12 @@ describe("覚醒", () => {
     const p = buildAwakenPrompt(evil);
     expect(p).toContain(JSON.stringify(evil.name));
     expect(p).toContain(JSON.stringify(evil.code));
+  });
+});
+
+describe("覚醒の応答の形", () => {
+  it("description が無くても effect で補う", () => {
+    const a = validateAwakening({ name: "真・炎の鞭", effect: "炎の線が二重に走る", code: "weapon.fire=function(g){}" })!;
+    expect(a.description).toBe(a.effect);
   });
 });

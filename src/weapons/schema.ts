@@ -37,8 +37,9 @@ export function validateSpec(raw: unknown): WeaponSpec | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
   const name = clean(r.name, NAME_MAX);
-  const description = clean(r.description, DESCRIPTION_MAX);
   const effect = clean(r.effect, EFFECT_MAX);
+  // 応答を短くするため Claude は effect だけ返す。description がなければ effect で補う（古い保存データは両方ある）
+  const description = clean(r.description, DESCRIPTION_MAX) ?? effect;
   const key = typeof r.key === "string" ? sanitizeKey(r.key) : "";
   if (!name || !description || !effect || !key) return null;
   if (typeof r.code !== "string" || r.code.trim() === "" || r.code.length > LIMITS.codeChars) return null;
