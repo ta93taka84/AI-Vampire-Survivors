@@ -295,7 +295,8 @@ export class GameScene extends Phaser.Scene {
       const d = Math.hypot(p.x - e.x, p.y - e.y) || 1;
       const reach = e.speed * BOSS_CHARGE.speedMul * BOSS_CHARGE.dash + e.radius;
       // 届かない遠くからは予告しない（届く距離の1.3倍まで近づいたら狙う）
-      if (c.t >= BOSS_CHARGE.every && !stopped && d <= reach * 1.3) {
+      const every = this.stillTime > RISK.stillAfter ? BOSS_CHARGE.everyStill : BOSS_CHARGE.every;
+      if (c.t >= every && !stopped && d <= reach * 1.3) {
         this.charge = { state: "wind", t: 0, dx: (p.x - e.x) / d, dy: (p.y - e.y) / d };
       }
     } else if (c.state === "wind") {
@@ -321,7 +322,15 @@ export class GameScene extends Phaser.Scene {
 
     // ボス：決まった時刻に1体だけ。前のボスが生きている間・倒してすぐは出さない（2体が重ならないように）
     const boss = BOSSES[this.nextBoss];
-    const bossAlive = this.enemies.some((e) => e.boss && !e.dead);
+    let prevBoss = this.enemies.find((e) => e.boss && !e.dead);
+    // 前のボスを倒すのが遅れても、次のボスは出る（最後のドラゴンが残り数秒に出て、遅い人ほど楽になるのを防ぐ）
+    if (prevBoss && boss && this.elapsed >= boss.at + BOSS_CHARGE.overdue) {
+      prevBoss.dead = true; // 倒したのではないので、宝石・回復・撃破数はなし
+      showAreaName(`${prevBoss.boss}は去っていった`, true);
+      prevBoss = undefined;
+      this.lastBossKill = -999;
+    }
+    const bossAlive = !!prevBoss;
     if (boss && this.elapsed >= boss.at && !bossAlive && this.elapsed - this.lastBossKill >= BOSS_CHARGE.minGap) {
       this.nextBoss += 1;
       this.charge = { state: "walk", t: 0, dx: 0, dy: 0 };
@@ -576,7 +585,7 @@ export class GameScene extends Phaser.Scene {
       if (Math.abs(scalePct) >= 2) parts.push(`動きの測り直し ${scalePct > 0 ? "+" : ""}${scalePct}%`);
       const changes = [
         `威力 ${before.damage.toFixed(1)}→${after.damage.toFixed(1)}（${parts.join("・")}）`,
-        `間隔 ${before.cooldown.toFixed(2)}秒→${after.cooldown.toFixed(2)}秒`,
+        `間隔 ${before.cooldown.toFixed(2)}→${after.cooldown.toFixed(2)}秒`,
         w.spec.effect === oldEffect ? "効果：変化なし" : `効果：${w.spec.effect}`,
       ];
       const note =

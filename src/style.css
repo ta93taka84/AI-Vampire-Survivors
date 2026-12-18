@@ -85,10 +85,12 @@ html, body {
 }
 #toast .title { font-size: 16px; font-weight: 700; }
 #toast .meta { color: #aab; margin-top: 4px; }
-#toast .rank { font-size: 15px; letter-spacing: 1px; color: #8d93a8; }
-#toast .rank-3 { color: #9fd3ff; }
-#toast .rank-4 { color: #c9a0ff; }
-#toast .rank-5 { color: #ffd36b; font-weight: 700; }
+#toast .rank { font-size: 15px; letter-spacing: 1px; }
+/* ★の色は通知・結果・武器ログで同じ1組 */
+.rank-1, .rank-2 { color: #8d93a8; }
+.rank-3 { color: #9fd3ff; }
+.rank-4 { color: #c9a0ff; }
+.rank-5 { color: #ffd36b; font-weight: 700; }
 #toast.jackpot { border-color: #ffd36b; box-shadow: 0 0 18px rgba(255, 211, 107, 0.45); animation: jackpot-pop 0.5s ease-out; }
 @keyframes jackpot-pop { from { transform: translateX(-50%) scale(0.9); } to { transform: translateX(-50%) scale(1); } }
 @media (prefers-reduced-motion: reduce) { #toast.jackpot { animation: none; } }
@@ -114,15 +116,12 @@ html, body {
 #result-weapons th, #result-weapons td { padding: 4px 6px; border-bottom: 1px solid #334; white-space: nowrap; }
 #result-weapons td:first-child { white-space: normal; }
 #result-weapons td.num { text-align: right; font-variant-numeric: tabular-nums; }
-#result-weapons .rank-4 { color: #d2a8ff; }
-#result-weapons .rank-5 { color: #ffd36b; }
 #result-weapons .rank-short { display: none; }
 #speed-toggle.active { color: #1a1d26; background: #ffd36b; border-color: #ffd36b; font-weight: 700; }
 #log-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 #log-table th, #log-table td { padding: 4px 6px; border-bottom: 1px solid #334; text-align: left; white-space: nowrap; }
 #log-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 #log-table tr.raised td { color: #9fd3ff; }
-#log-table td.rank-5 { color: #ffd36b; }
 
 /* スマホ対応 */
 #game { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -216,7 +215,7 @@ html, body { overscroll-behavior: none; }
 #hint {
   position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%);
   width: min(560px, calc(100% - 32px)); padding: 8px 12px; text-align: center;
-  background: rgba(10, 14, 28, 0.82); border: 1px solid #3a4466; border-radius: 8px;
+  background: rgba(29, 33, 48, 0.92); border: 1px solid #556; border-radius: 6px; /* 通知（#toast）とそろえる */
   color: #e6e9ff; font-size: 14px; line-height: 1.5; pointer-events: none;
 }
 #toast .warn { color: #ff8a8a; font-weight: 700; margin-top: 4px; }
@@ -247,3 +246,6 @@ html, body { overscroll-behavior: none; }
   #levelup-upgrades button { padding: 6px 12px; }
   #levelup-upgrades .detail { font-size: 11px; }
 }
+
+/* 結果画面の見出しは読み上げのためにフォーカスするだけ（枠は出さない） */
+#result-title:focus { outline: none; }

@@ -15,7 +15,7 @@ export interface OwnedWeapon { name: string; maxed: boolean }
 
 function upgradeButton(w: UpgradeOption, i: number, onClick: () => void): HTMLButtonElement {
   const b = document.createElement("button");
-  const next = w.level + 1 >= MAX_LEVEL ? "★覚醒" : `Lv${w.level + 1}（Lv${MAX_LEVEL}で覚醒）`;
+  const next = w.level + 1 >= MAX_LEVEL ? "★覚醒" : `Lv${w.level + 1}`;
   b.textContent = `${i + 1}. ${w.name}  Lv${w.level} → ${next}`;
   if (w.detail) {
     const d = document.createElement("span");

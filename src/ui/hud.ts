@@ -157,7 +157,7 @@ export function showWeaponToast(spec: WeaponSpec, rank: number, damage: number, 
   desc.textContent = spec.description === spec.effect ? "" : spec.description;
   const meta = document.createElement("div");
   meta.className = "meta";
-  meta.textContent = `${spec.glyph ? `【${spec.glyph}】` : ""}${spec.effect} ／ 威力${damage.toFixed(1)} 間隔${spec.cooldown.toFixed(2)}秒`;
+  meta.textContent = `${spec.glyph ? `【${spec.glyph}】` : ""}${spec.effect} ／ 威力 ${damage.toFixed(1)} ／ 間隔 ${spec.cooldown.toFixed(2)}秒`;
   el.replaceChildren(rankEl, title, desc, meta);
   if (paysHp) {
     // HP を払う武器は気づかないうちに倒れやすいので、はっきり知らせる
@@ -194,9 +194,9 @@ function showToast(titleText: string, lines: string[], ms = 4000): void {
 export function showUpgradeToast(name: string, fromLevel: number, before: LevelStats, after: LevelStats): void {
   const changes: string[] = [];
   if (after.damage !== before.damage) changes.push(`威力 ${before.damage.toFixed(1)}→${after.damage.toFixed(1)}`);
-  if (after.cooldown !== before.cooldown) changes.push(`間隔 ${before.cooldown.toFixed(2)}秒→${after.cooldown.toFixed(2)}秒`);
+  if (after.cooldown !== before.cooldown) changes.push(`間隔 ${before.cooldown.toFixed(2)}→${after.cooldown.toFixed(2)}秒`);
   // 強化は頻繁なので短く出す（武器一覧を長く隠さない）
-  showToast(`強化 Lv${fromLevel}→Lv${fromLevel + 1}：${name}`, [changes.join(" ／ ")], 2500);
+  showToast(`強化：${name}  Lv${fromLevel} → Lv${fromLevel + 1}`, [changes.join(" ／ ")], 2500);
 }
 
 // 武器のコードが重すぎる・壊れていて止めたとき
@@ -224,9 +224,26 @@ export function showStartHint(): void {
 let areaTimer: ReturnType<typeof setTimeout> | undefined;
 let priorityUntil = 0;
 // priority の知らせ（ボスの登場）は、表示中に地域名で上書きされない
+let pendingArea: { name: string; priority: boolean } | null = null;
+let pendingTimer = 0;
+// 画面（レベルアップ・覚醒など）が開いている間は、地域名・ボスの知らせを出さずに待ち、閉じてから出す（画面の裏に隠れないように）
+const modalOpen = () => document.querySelector(".modal:not(.hidden)") !== null;
+
 export function showAreaName(name: string, priority = false): void {
   const el = document.getElementById("area-name");
   if (!el) return;
+  if (modalOpen()) {
+    if (priority || !pendingArea?.priority) pendingArea = { name, priority };
+    clearInterval(pendingTimer);
+    pendingTimer = window.setInterval(() => {
+      if (modalOpen() || !pendingArea) return;
+      clearInterval(pendingTimer);
+      const p = pendingArea;
+      pendingArea = null;
+      showAreaName(p.name, p.priority);
+    }, 200);
+    return;
+  }
   if (!priority && performance.now() < priorityUntil) return;
   if (priority) priorityUntil = performance.now() + 2200;
   el.textContent = name;
