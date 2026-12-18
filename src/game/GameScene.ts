@@ -230,7 +230,7 @@ export class GameScene extends Phaser.Scene {
         const d = Math.sqrt(d2) || 1;
         p.x += (dx / d) * BOSS_HIT.knockback;
         p.y += (dy / d) * BOSS_HIT.knockback;
-        this.cameras.main.shake(120, 0.006);
+        if (!REDUCED_MOTION) this.cameras.main.shake(120, 0.006);
       }
     }
     this.hurtFlash = Math.max(0, this.hurtFlash - dt);
@@ -448,7 +448,7 @@ export class GameScene extends Phaser.Scene {
       this.killedBosses.push(e.boss);
       this.lastBossKill = this.elapsed;
       showAreaName(`${e.boss}を倒した　HP +${RECOVERY.bossKill}`, true);
-      this.cameras.main.flash(200, 255, 230, 160);
+      if (!REDUCED_MOTION) this.cameras.main.flash(200, 255, 230, 160);
     }
     return true;
   }
@@ -562,7 +562,7 @@ export class GameScene extends Phaser.Scene {
     const oldName = w.spec.name;
     const oldEffect = w.spec.effect;
     const oldScale = w.ready.scale;
-    this.cameras.main.flash(600, 255, 211, 107);
+    if (!REDUCED_MOTION) this.cameras.main.flash(600, 255, 211, 107);
     await showAwakening(oldName, async (signal) => {
       const r = await generateAwakening(w.ready, await getGeneratorDeps(), signal);
       console.log("[awaken]", r);
@@ -698,6 +698,9 @@ export class GameScene extends Phaser.Scene {
 
   }
 }
+
+// 動きを減らす設定の人には、画面の揺れと全画面の光を出さない
+const REDUCED_MOTION = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 // 最初の入力画面の説明。2回目からは前回の結果を添える（次に試すことを考えやすいように）
 function firstLead(): string {

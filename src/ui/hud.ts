@@ -28,7 +28,8 @@ let lastWeaponsKey = "";
 export function updateHud(s: HudState): void {
   $("hp-bar").style.width = `${(Math.max(0, s.hp) / s.maxHp) * 100}%`;
   (document.querySelector(".hp-floor") as HTMLElement).style.left = `${s.payFloor * 100}%`;
-  $("hp-text").textContent = `HP ${Math.ceil(Math.max(0, s.hp))} / ${s.maxHp}`;
+  // HP が少ないときは色だけに頼らず、字でも知らせる
+  $("hp-text").textContent = `${s.hp / s.maxHp < 0.3 ? "⚠ " : ""}HP ${Math.ceil(Math.max(0, s.hp))} / ${s.maxHp}`;
   // HP が少ないときは、バーを点滅させ画面の縁を赤くする
   const low = s.hp / s.maxHp < 0.3;
   $("hp-bar").parentElement!.classList.toggle("low", low);
@@ -104,6 +105,7 @@ export function showResult(cleared: boolean, lines: string[], weapons: WeaponSta
   $("result-weapons").querySelector("tbody")!.replaceChildren(...rows);
   const modal = $("result");
   modal.classList.remove("hidden");
+  $("result-title").focus(); // 読み上げで結果が伝わるように（ボタンではないので Enter の連打で消えない）
 
   let done = false;
   let keyTimer = 0;

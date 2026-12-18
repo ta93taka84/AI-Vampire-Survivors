@@ -11,6 +11,7 @@ const ORIGIN_Y = (SPRITE_SIZE - FOOT_MARGIN) / SPRITE_SIZE;
 const PX = SPRITE_SCALE; // 1マスの大きさ。跳ねはマス単位で動かしてドットを崩さない
 const BURN_TINT = 0xffa070;
 const SLOW_TINT = 0x9ab8ff;
+const REDUCED_MOTION = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const TAG_TINT = 0xe2c8ff; // 脆く・目印（他の武器が反応する印）は薄い紫
 // 1秒あたりの歩数（跳ねる回数）
 const STEP_RATE: Record<SpriteName, number> = { mage: 4, slime: 0, bat: 0, goblin: 5, skeleton: 4, knight: 3, ogre: 2, lich: 0, dragon: 1.5 };
@@ -86,7 +87,7 @@ export class CharacterLayer {
         .setDepth(depthOf(e.y));
       // ボスは毎フレームのように当たるので、白く塗りつぶさず淡く染める（白い塊で周りが見えなくなるため）
       if (e.hitFlash > 0) {
-        if (e.boss) img.setTint(0xffc0c0);
+        if (e.boss || REDUCED_MOTION) img.setTint(0xffc0c0); // 動きを減らす設定では白い点滅をやめる
         else img.setTintFill(0xffffff);
       }
       else {

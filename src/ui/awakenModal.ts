@@ -56,7 +56,10 @@ export function showAwakening(oldName: string, run: (signal: AbortSignal) => Pro
       const onKey = (e: KeyboardEvent) => { if (e.key === "Enter") close(); };
       ok.addEventListener("click", close);
       // 直前のキー操作で即閉じないよう少し待ってから Enter を受け付ける
-      keyTimer = window.setTimeout(() => window.addEventListener("keydown", onKey), 300);
+      keyTimer = window.setTimeout(() => {
+        window.addEventListener("keydown", onKey);
+        ok.focus(); // キーボード・読み上げの人がそのまま「続ける」に届くように
+      }, 300);
     });
   });
 }

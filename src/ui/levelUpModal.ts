@@ -27,6 +27,9 @@ function upgradeButton(w: UpgradeOption, i: number, onClick: () => void): HTMLBu
   return b;
 }
 
+const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+let openedAt = 0;
+
 // レベルアップ画面：言葉から新しい武器を作るか、持っている武器を強化するかを選ぶ。
 // upgrades が空なら強化の欄は出さない。生成中は「待たずに代替武器にする」で中断できる。
 export function askLevelUp<R>(
@@ -123,6 +126,11 @@ export function askLevelUp<R>(
         e.preventDefault();
         return;
       }
+      // 開いた直後（0.2秒）は、歩いている途中の移動キーを入れない
+      if (performance.now() - openedAt < 200 && MOVE_KEYS.has(e.code)) {
+        e.preventDefault();
+        return;
+      }
       // IME 変換確定の Enter では送信しない
       // Safari は変換確定の Enter で isComposing が false のことがあるため keyCode 229 も除外する
       if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) void done();
@@ -157,6 +165,7 @@ export function askLevelUp<R>(
     detachCurrent = detach;
     refresh();
     modal.classList.remove("hidden");
+    openedAt = performance.now();
     input.focus();
   });
 }
