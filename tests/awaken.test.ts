@@ -1,10 +1,10 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildAwakenPrompt } from "../src/llm/prompt";
 import type { SampleFn, SampleOptions } from "../src/llm/runtime";
-import { fallbackAwakening, generateAwakening, validateAwakening } from "../src/weapons/awaken";
+import { applyAwakening, fallbackAwakening, generateAwakening, validateAwakening } from "../src/weapons/awaken";
 import { forge } from "../src/weapons/balance";
 import type { ReadyWeapon } from "../src/weapons/balance";
-import { resetRateLimit } from "../src/weapons/generator";
+import { resetRateLimit, starterWeapon } from "../src/weapons/generator";
 import { LIBRARY } from "../src/weapons/script/library";
 import { loadSandbox } from "../src/weapons/script/sandbox";
 import { MemoryStore } from "../src/weapons/store";
@@ -100,5 +100,19 @@ describe("覚醒の応答の形", () => {
   it("description が無くても effect で補う", () => {
     const a = validateAwakening({ name: "真・炎の鞭", effect: "炎の線が二重に走る", code: "weapon.fire=function(g){}" })!;
     expect(a.description).toBe(a.effect);
+  });
+});
+
+describe("最初の武器の覚醒", () => {
+  beforeAll(async () => { await loadSandbox(); });
+  it("代わりの覚醒（同じコード）では倍率が変わらない", () => {
+    const w = starterWeapon();
+    expect(applyAwakening(w, fallbackAwakening(w.spec))!.scale).toBe(1);
+  });
+  it("コードが変わっても、測っていない武器は元の倍率との比を保つ（急に何倍にもならない）", () => {
+    const w = starterWeapon();
+    const r = applyAwakening(w, { ...fallbackAwakening(w.spec), code: w.spec.code + "\n// 進化" })!;
+    expect(r.scale).toBeGreaterThan(0.9);
+    expect(r.scale).toBeLessThan(1.1);
   });
 });

@@ -59,9 +59,16 @@ export function fallbackAwakening(spec: WeaponSpec): Awakening {
 }
 
 // 覚醒後の武器。同じ強さの段階で測り直す。通らなければ null
+// コードが同じ（代わりの覚醒）なら測り直さず倍率をそのまま使う。
+// 測っていない武器（最初の武器は倍率 1 で固定）は、元のコードを測った倍率との比を保つ（測り直すと急に何倍にもなるため）
 export function applyAwakening(w: ReadyWeapon, a: Awakening): ReadyWeapon | null {
-  const r = forge({ ...w.spec, name: a.name, description: a.description, effect: a.effect, code: a.code }, w.spec.tier);
-  return r.ok ? r.weapon : null;
+  const spec = { ...w.spec, name: a.name, description: a.description, effect: a.effect, code: a.code };
+  if (a.code === w.spec.code) return { ...w, spec };
+  const r = forge(spec, w.spec.tier);
+  if (!r.ok) return null;
+  if (w.report) return r.weapon;
+  const base = forge(w.spec, w.spec.tier);
+  return base.ok ? { ...r.weapon, scale: r.weapon.scale * (w.scale / base.weapon.scale) } : r.weapon;
 }
 
 // 代わりの覚醒は元のコードなので必ず通る（通らなければ元の武器の名前だけ変える）

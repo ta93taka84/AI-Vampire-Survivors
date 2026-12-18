@@ -91,10 +91,11 @@ export function showResult(cleared: boolean, detail: string, weapons: WeaponStat
     modal.classList.add("hidden");
     onRetry();
   };
+  // 直前の Enter 連打で結果を見ないまま消えないよう、R だけ・少し待ってから受け付ける
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "r" || e.key === "R" || e.key === "Enter") retry();
+    if (e.key === "r" || e.key === "R") retry();
   };
-  window.addEventListener("keydown", onKey);
+  setTimeout(() => window.addEventListener("keydown", onKey), 600);
   $("result-retry").addEventListener("click", retry);
 }
 

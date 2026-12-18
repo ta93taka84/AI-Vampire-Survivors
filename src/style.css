@@ -200,3 +200,4 @@ html, body { overscroll-behavior: none; }
   color: #e6e9ff; font-size: 14px; line-height: 1.5; pointer-events: none;
 }
 #toast .warn { color: #ff8a8a; font-weight: 700; margin-top: 4px; }
+.upgrade-list button .detail { display: block; font-size: 12px; color: #b9c4e6; margin-top: 2px; }

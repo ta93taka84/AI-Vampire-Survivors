@@ -1,15 +1,26 @@
 import { INPUT_LIMIT } from "../config";
 import { MAX_LEVEL } from "../weapons/runtime";
+import { normalizeForCache } from "../weapons/mock";
 import { normalizeInput, weightedLength } from "./inputLimit";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export type LevelUpChoice<R> = { kind: "new"; result: R } | { kind: "upgrade"; index: number };
 
-function upgradeButton(w: { name: string; level: number }, i: number, onClick: () => void): HTMLButtonElement {
+export interface UpgradeOption { name: string; level: number; detail?: string }
+// 持っている武器（同じ名前を入れたら強化になることを先に知らせるため）
+export interface OwnedWeapon { name: string; maxed: boolean }
+
+function upgradeButton(w: UpgradeOption, i: number, onClick: () => void): HTMLButtonElement {
   const b = document.createElement("button");
   const next = w.level + 1 >= MAX_LEVEL ? "★覚醒" : `Lv${w.level + 1}`;
   b.textContent = `${i + 1}. ${w.name}  Lv${w.level} → ${next}`;
+  if (w.detail) {
+    const d = document.createElement("span");
+    d.className = "detail";
+    d.textContent = w.detail;
+    b.append(d);
+  }
   b.addEventListener("click", onClick);
   return b;
 }
@@ -18,7 +29,8 @@ function upgradeButton(w: { name: string; level: number }, i: number, onClick: (
 // upgrades が空なら強化の欄は出さない。生成中は「待たずに代替武器にする」で中断できる。
 export function askLevelUp<R>(
   generate: (word: string, signal: AbortSignal) => Promise<R>,
-  upgrades: { name: string; level: number }[],
+  upgrades: UpgradeOption[],
+  owned: OwnedWeapon[] = [],
 ): Promise<LevelUpChoice<R>> {
   const modal = $("levelup");
   const input = $<HTMLInputElement>("levelup-input");
@@ -41,10 +53,16 @@ export function askLevelUp<R>(
       const len = weightedLength(input.value);
       const over = len > INPUT_LIMIT.max;
       const left = INPUT_LIMIT.max - len;
+      // 持っている武器と同じ名前なら、新しい武器ではなく強化になる
+      const norm = normalizeForCache(input.value);
+      const same = norm ? owned.find((w) => normalizeForCache(w.name) === norm) : undefined;
       // 重み付きの数値そのものは分かりにくいので、日本語で何文字入るかで出す
-      count.textContent = over ? "長すぎます" : `あと約${Math.floor(left / INPUT_LIMIT.wideWeight)}文字（英字なら${Math.floor(left)}文字）`;
-      count.parentElement!.classList.toggle("over", over);
-      submit.disabled = busy || over || normalizeInput(input.value).length === 0;
+      count.textContent = over ? `長すぎます（約${Math.ceil(-left / INPUT_LIMIT.wideWeight)}文字オーバー）`
+        : same?.maxed ? `「${same.name}」は最大レベルなので選べません`
+        : same ? `持っている「${same.name}」の強化になります`
+        : `あと約${Math.floor(left / INPUT_LIMIT.wideWeight)}文字（英字なら${Math.floor(left)}文字）`;
+      count.parentElement!.classList.toggle("over", over || !!same?.maxed);
+      submit.disabled = busy || over || !!same?.maxed || normalizeInput(input.value).length === 0;
       for (const b of buttons) b.disabled = busy;
     };
 
@@ -82,15 +100,23 @@ export function askLevelUp<R>(
     };
 
     const onKey = (e: KeyboardEvent) => {
+      // 移動キーを押したまま開いたとき、押しっぱなしの繰り返しが欄に入らないようにする
+      if (e.repeat && e.key.length === 1) {
+        e.preventDefault();
+        return;
+      }
       // IME 変換確定の Enter では送信しない
       // Safari は変換確定の Enter で isComposing が false のことがあるため keyCode 229 も除外する
       if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) void done();
     };
-    // 入力欄の外では数字キー 1〜6 で強化先を選べる
+    // 数字キー 1〜6 で強化先を選べる（入力欄に文字があるときは数字として入力する）
     const onDigit = (e: KeyboardEvent) => {
-      if (e.target === input) return;
+      if (e.target === input && input.value !== "") return;
       const n = Number(e.key);
-      if (Number.isInteger(n) && n >= 1 && n <= upgrades.length) chooseUpgrade(n - 1);
+      if (Number.isInteger(n) && n >= 1 && n <= upgrades.length) {
+        e.preventDefault();
+        chooseUpgrade(n - 1);
+      }
     };
     const onSkip = () => ctl.abort();
 
@@ -107,11 +133,18 @@ export function askLevelUp<R>(
     refresh();
     modal.classList.remove("hidden");
     input.focus();
+    // 開いた瞬間に押されていたキーの文字が入っていたら消す
+    setTimeout(() => {
+      if (!busy && input.value.length > 0 && new Set(input.value).size === 1) {
+        input.value = "";
+        refresh();
+      }
+    }, 300);
   });
 }
 
 // 武器枠が埋まっているときの強化先選択。選ばれた添字を返す。数字キー 1〜6 でも選べる。
-export function askUpgrade(weapons: { name: string; level: number }[]): Promise<number> {
+export function askUpgrade(weapons: UpgradeOption[]): Promise<number> {
   const modal = $("upgrade");
   const list = $("upgrade-list");
 

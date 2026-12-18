@@ -37,7 +37,7 @@ export function mockWeapon(input: string): WeaponSpec {
   const ja = prefersJapanese(name);
   return {
     key: sanitizeKey(norm) || `w_${seed.toString(16)}`,
-    name: Array.from(name).slice(0, 24).join(""),
+    name: Array.from(name).length > 24 ? `${Array.from(name).slice(0, 23).join("")}…` : name,
     description: ja ? `「${name}」に宿った${base.name}の力` : `The power of ${base.key.replace(/_/g, " ")} within "${name}"`,
     effect: base.effect,
     color: base.color,

@@ -2,7 +2,7 @@ import Phaser from "phaser";
 import { BOSS_HIT, BOSSES, EFFECTS, ENEMY, ENEMY_KINDS, PLAYER, RECOVERY, RUN_SECONDS, SPAWN, VIEW, WEAPON_SLOTS, XP } from "../config";
 import { showAreaName, showBrokenToast, showStartHint, showMaxLevelToast, showResult, showUpgradeToast, showWeaponToast, updateHud } from "../ui/hud";
 import { showAwakening } from "../ui/awakenModal";
-import { generateAwakening } from "../weapons/awaken";
+import { AWAKEN_BONUS, generateAwakening } from "../weapons/awaken";
 import { askLevelUp, askUpgrade } from "../ui/levelUpModal";
 import { uiPause } from "../ui/pause";
 import { DamageNumbers } from "./damageNumbers";
@@ -14,7 +14,7 @@ import { generateWeapon, starterWeapon } from "../weapons/generator";
 import type { GenerateResult } from "../weapons/generator";
 import { getGeneratorDeps } from "../weapons/deps";
 import { normalizeForCache } from "../weapons/mock";
-import { Weapon } from "../weapons/runtime";
+import { MAX_LEVEL, Weapon } from "../weapons/runtime";
 import type { LevelStats } from "../weapons/runtime";
 import type { World } from "../weapons/script/engine";
 import { GlyphLayer } from "./glyphs";
@@ -406,13 +406,20 @@ export class GameScene extends Phaser.Scene {
     while (this.pendingLevelUps > 0) {
       this.pendingLevelUps -= 1;
       const candidates = this.weapons.filter((w) => !w.maxed);
-      const upgrades = candidates.map((w) => ({ name: w.spec.name, level: w.level }));
+      // 選ぶ前に伸びが分かるよう、次のレベルの数値を添える
+      const upgrades = candidates.map((w) => {
+        const now = w.levelStats(w.level);
+        const next = w.levelStats(w.level + 1, w.level + 1 >= MAX_LEVEL || w.awakened);
+        const detail = `威力 ${now.damage.toFixed(1)}→${next.damage.toFixed(1)} ／ 間隔 ${now.cooldown.toFixed(2)}→${next.cooldown.toFixed(2)}秒`;
+        return { name: w.spec.name, level: w.level, detail: w.level + 1 >= MAX_LEVEL ? `${detail}・名前と動きが進化` : detail };
+      });
 
       if (this.weapons.length < WEAPON_SLOTS) {
         // 枠が空いていれば、新しい武器を作るか既存の武器を強化するかを選べる
         const choice = await askLevelUp(
           async (word, signal) => generateWeapon(word, await getGeneratorDeps(), { signal }),
           upgrades,
+          this.weapons.map((w) => ({ name: w.spec.name, maxed: w.maxed })),
         );
         if (choice.kind === "new") await this.addGeneratedWeapon(choice.result);
         else await this.upgradeWeapon(candidates[choice.index]);
@@ -439,16 +446,20 @@ export class GameScene extends Phaser.Scene {
   // 最大レベルに達したら覚醒する。Claude がコードを進化させる（名前・説明・効果も）
   private async awakenWeapon(w: Weapon, before: LevelStats): Promise<void> {
     const oldName = w.spec.name;
+    const oldEffect = w.spec.effect;
     this.cameras.main.flash(600, 255, 211, 107);
     await showAwakening(oldName, async (signal) => {
       const r = await generateAwakening(w.ready, await getGeneratorDeps(), signal);
       console.log("[awaken]", r);
       w.awaken(r.weapon);
       const after = w.levelStats(w.level);
+      // レベルの伸びと覚醒の上乗せを分けて書く（何が覚醒で変わったか分かるように）
+      const lvOnly = w.levelStats(w.level, false);
+      const lvPct = Math.round((lvOnly.damage / before.damage - 1) * 100);
       const changes = [
-        `威力 ${before.damage.toFixed(1)}→${after.damage.toFixed(1)}`,
+        `威力 ${before.damage.toFixed(1)}→${after.damage.toFixed(1)}（レベル +${lvPct}%・覚醒 +${Math.round((AWAKEN_BONUS.damage - 1) * 100)}%）`,
         `間隔 ${before.cooldown.toFixed(2)}秒→${after.cooldown.toFixed(2)}秒`,
-        `効果：${w.spec.effect}`,
+        w.spec.effect === oldEffect ? "効果：変化なし" : `効果：${w.spec.effect}`,
       ];
       const note =
         r.source === "fallback" ? `（${FALLBACK_LABEL[r.reason ?? "error"]}のため、動きはそのままで覚醒しました）`
@@ -478,7 +489,9 @@ export class GameScene extends Phaser.Scene {
   private finish(cleared: boolean): void {
     this.ended = true;
     const cause = !cleared && this.lastHurtBy ? `${this.lastHurtBy}に倒された ／ ` : "";
-    const detail = `${cause}Lv ${this.level} ／ 撃破 ${this.kills} ／ 生存 ${Math.floor(this.elapsed)} 秒`;
+    const sec = Math.floor(this.elapsed);
+    const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    const detail = `${cause}Lv ${this.level} ／ 撃破 ${this.kills} ／ 生存 ${clock(sec)} / ${clock(RUN_SECONDS)}`;
     const weaponStats = this.weapons.map((w) => ({
       name: `${w.awakened ? "★" : ""}${w.spec.name}`, rank: w.rank, level: w.level,
       damage: this.stats.get(w)?.damage ?? 0, kills: this.stats.get(w)?.kills ?? 0,
