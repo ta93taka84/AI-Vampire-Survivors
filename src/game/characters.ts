@@ -81,11 +81,19 @@ export class CharacterLayer {
         .setFlipX(player.x < e.x) // 主人公の方を向く
         .setDepth(depthOf(e.y));
       if (e.hitFlash > 0) img.setTintFill(0xffffff);
-      else if (e.marks.some((m) => m.kind === "dot")) img.setTint(BURN_TINT);
-      else if (e.marks.some((m) => m.kind === "slow" || m.kind === "stop")) img.setTint(SLOW_TINT);
-      else img.clearTint();
+      else {
+        let burn = false;
+        let slow = false;
+        for (const m of e.marks) {
+          if (m.kind === "dot") burn = true;
+          else if (m.kind === "slow" || m.kind === "stop") slow = true;
+        }
+        if (burn) img.setTint(BURN_TINT);
+        else if (slow) img.setTint(SLOW_TINT);
+        else img.clearTint();
+      }
       const w = e.radius * (name === "slime" ? 5.4 : name === "bat" || name === "lich" ? 2.4 : 2.8);
-      sh.fillEllipse(ex, ey - 1, w, e.radius * 0.75);
+      sh.fillEllipse(ex, ey - 1, w, e.radius * 0.75, 10); // 影は小さいので点を少なく
     }
   }
 }

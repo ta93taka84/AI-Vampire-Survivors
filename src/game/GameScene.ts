@@ -55,6 +55,7 @@ export class GameScene extends Phaser.Scene {
   private spawnPause = 0; // ボスが出た直後、通常の敵を湧かせない残り秒数
   private bossHitCd = 0; // ボスに当たったあとの無敵の残り秒数
   private lastHurtBy = ""; // 死因の表示用（最後にダメージを受けた相手）
+  private sepGrid = new Map<number, Enemy[]>(); // separateEnemies の近傍表（使い回す）
   private level = 1;
   private xp = 0;
   private kills = 0;
@@ -291,10 +292,14 @@ export class GameScene extends Phaser.Scene {
   // 敵同士が完全に重ならないよう軽く押し合う（近傍のみ・簡易）
   private separateEnemies(): void {
     const cell = ENEMY.radius * 2 * Math.max(...ENEMY_KINDS.map((k) => k.size));
-    const grid = new Map<string, Enemy[]>();
+    // 数値のキーで表を使い回す（毎回文字列の表を作るとごみが多く重い）
+    const grid = this.sepGrid;
+    if (grid.size > 4000) grid.clear(); // 動き回って空のマスが溜まりすぎたら作り直す
+    for (const list of grid.values()) list.length = 0;
+    const keyOf = (cx: number, cy: number) => (cx + 32768) * 65536 + (cy + 32768);
     for (const e of this.enemies) {
       if (e.boss) continue;
-      const k = `${Math.floor(e.x / cell)},${Math.floor(e.y / cell)}`;
+      const k = keyOf(Math.floor(e.x / cell), Math.floor(e.y / cell));
       (grid.get(k) ?? grid.set(k, []).get(k)!).push(e);
     }
     for (const e of this.enemies) {
@@ -303,7 +308,9 @@ export class GameScene extends Phaser.Scene {
       const cy = Math.floor(e.y / cell);
       for (let ox = -1; ox <= 1; ox++) {
         for (let oy = -1; oy <= 1; oy++) {
-          for (const o of grid.get(`${cx + ox},${cy + oy}`) ?? []) {
+          const list = grid.get(keyOf(cx + ox, cy + oy));
+          if (!list) continue;
+          for (const o of list) {
             if (o === e) continue;
             const dx = e.x - o.x;
             const dy = e.y - o.y;
