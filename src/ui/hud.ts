@@ -1,4 +1,5 @@
 import { MAX_RANK } from "../weapons/balance";
+import { MAX_LEVEL } from "../weapons/runtime";
 import type { LevelStats } from "../weapons/runtime";
 import type { WeaponSpec } from "../weapons/schema";
 
@@ -52,7 +53,7 @@ export function updateHud(s: HudState): void {
     ul.replaceChildren(
       ...s.weapons.map((w) => {
         const li = document.createElement("li");
-        li.textContent = `${w.name}  Lv${w.level}`;
+        li.textContent = `${w.name}  Lv${w.level}/${MAX_LEVEL}`;
         return li;
       }),
     );
@@ -119,7 +120,7 @@ export function showWeaponToast(spec: WeaponSpec, rank: number, damage: number, 
   const el = $("toast");
   const rankEl = document.createElement("div");
   rankEl.className = `rank rank-${rank}`;
-  rankEl.textContent = rank === MAX_RANK ? `${rankStars(rank)} 大当たり！` : rankStars(rank);
+  rankEl.textContent = rank === MAX_RANK ? `${rankStars(rank)} 大当たり！（言葉と運で最高の強さ）` : `${rankStars(rank)} 強さ（言葉と運で決まる）`;
   const title = document.createElement("div");
   title.className = "title";
   title.textContent = `${label}：${spec.name}`;
@@ -133,7 +134,7 @@ export function showWeaponToast(spec: WeaponSpec, rank: number, damage: number, 
     // HP を払う武器は気づかないうちに倒れやすいので、はっきり知らせる
     const warn = document.createElement("div");
     warn.className = "warn";
-    warn.textContent = "⚠ この武器は HP を消費して強くなる";
+    warn.textContent = "⚠ HPを払って強くなる武器（HPバーの白い線より下では払わない）";
     el.append(warn);
   }
   el.classList.toggle("jackpot", rank === MAX_RANK);
@@ -184,7 +185,7 @@ export function showStartHint(): void {
   const el = document.getElementById("hint");
   if (!el) return;
   const touch = window.matchMedia("(pointer: coarse)").matches;
-  el.textContent = `${touch ? "画面をドラッグで移動" : "WASD / 矢印キーで移動"}・青いジェムを集めてレベルアップ・入力した言葉が武器になる・5分生き延びよう`;
+  el.textContent = `${touch ? "画面をドラッグで移動" : "WASD / 矢印キーで移動"}・青いジェムを集めてレベルアップ・入力した言葉が武器になる・同じ武器を強化し続けると Lv${MAX_LEVEL} で覚醒・5分生き延びよう`;
   el.classList.remove("hidden");
   clearTimeout(hintTimer);
   hintTimer = window.setTimeout(() => el.classList.add("hidden"), 7000);

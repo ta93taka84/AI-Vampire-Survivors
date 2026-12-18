@@ -1,4 +1,4 @@
-import { INPUT_LIMIT } from "../config";
+import { INPUT_LIMIT, WEAPON_SLOTS } from "../config";
 import { MAX_LEVEL } from "../weapons/runtime";
 import { normalizeForCache } from "../weapons/mock";
 import { normalizeInput, weightedLength } from "./inputLimit";
@@ -15,7 +15,7 @@ export interface OwnedWeapon { name: string; maxed: boolean }
 
 function upgradeButton(w: UpgradeOption, i: number, onClick: () => void): HTMLButtonElement {
   const b = document.createElement("button");
-  const next = w.level + 1 >= MAX_LEVEL ? "★覚醒" : `Lv${w.level + 1}`;
+  const next = w.level + 1 >= MAX_LEVEL ? "★覚醒" : `Lv${w.level + 1}（Lv${MAX_LEVEL}で覚醒）`;
   b.textContent = `${i + 1}. ${w.name}  Lv${w.level} → ${next}`;
   if (w.detail) {
     const d = document.createElement("span");
@@ -36,7 +36,8 @@ export function askLevelUp<R>(
   text?: { title: string; lead: string },
 ): Promise<LevelUpChoice<R>> {
   $("levelup-title").textContent = text?.title ?? "レベルアップ！";
-  $("levelup-lead").textContent = text?.lead ?? "武器にしたい言葉を入力してください";
+  const free = WEAPON_SLOTS - owned.length;
+  $("levelup-lead").textContent = text?.lead ?? (free > 0 ? `武器にしたい言葉を入力してください（新しい武器・空き枠 あと${free}）` : "武器にしたい言葉を入力してください");
   const modal = $("levelup");
   const input = $<HTMLInputElement>("levelup-input");
   const count = $("levelup-count");
@@ -144,7 +145,7 @@ export function askLevelUp<R>(
     upgradeSection.classList.toggle("hidden", upgrades.length === 0);
     // 武器はあるのに強化できるものがない（全部最大レベル）ときは、理由を出す
     const noUp = owned.length > 0 && upgrades.length === 0;
-    status.textContent = noUp ? "持っている武器はすべて最大レベルです。新しい言葉で次の武器を" : "";
+    status.textContent = noUp ? "持っている武器はすべて最大レベルです。新しい言葉で次の武器を作ってください" : "";
     status.classList.toggle("hidden", !noUp);
 
     input.value = "";
