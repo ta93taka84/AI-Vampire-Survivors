@@ -94,8 +94,8 @@ export class Weapon {
     const col = (v?: string) => (v ? (this.awakened ? brighten(hex(v), 0.35) : hex(v)) : base);
     const glow = (x: number, y: number, r: number) => {
       if (!this.awakened) return;
-      g.fillStyle(AWAKEN_GLOW, 0.22);
-      g.fillCircle(x, y, r * 2);
+      g.fillStyle(AWAKEN_GLOW, 0.12);
+      g.fillCircle(x, y, r * 1.4);
     };
 
     for (const f of c.fields) {
@@ -104,14 +104,18 @@ export class Weapon {
       g.fillCircle(f.x, f.y, f.radius);
       g.lineStyle(2, this.awakened ? AWAKEN_GLOW : col(f.color), 0.5 * fade);
       g.strokeCircle(f.x, f.y, f.radius);
+      // 色だけでは場の武器どうしを見分けにくいので、中心に武器の字を薄く出す
+      if (this.spec.glyph) glyphs.draw(f.x, f.y, this.spec.glyph, css(col(f.color)), Math.min(48, f.radius * 0.7), 0.3 * fade);
     }
     for (const l of c.lines) {
-      const a = Math.min(1, l.life / 0.15);
+      const a = Math.min(1, l.life / 0.1); // 最後の 0.1 秒だけ消えていく
       if (this.awakened) {
         g.lineStyle(l.width * 2, AWAKEN_GLOW, 0.3 * a);
         g.lineBetween(l.x1, l.y1, l.x2, l.y2);
       }
       g.lineStyle(l.width, col(l.color), a);
+      g.lineBetween(l.x1, l.y1, l.x2, l.y2);
+      g.lineStyle(Math.max(1, l.width * 0.4), 0xffffff, 0.8 * a); // 白い芯で背景から浮かせる
       g.lineBetween(l.x1, l.y1, l.x2, l.y2);
     }
     for (const b of c.bursts) {

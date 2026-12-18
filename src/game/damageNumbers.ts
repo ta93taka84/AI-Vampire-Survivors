@@ -1,17 +1,12 @@
 import Phaser from "phaser";
 
-// 敵に当たったときのダメージ表示。★4・★5 の武器は大きく色付きで出す。
+// 敵に当たったときのダメージ表示。
 const MAX_ACTIVE = 80; // 多すぎると重く読めないので上限を設ける（超えたら一番古いものを使い回す）
 const LIFE = 0.6;
 const RISE = 28;
 
-const STYLE_BY_RANK: Record<number, { color: string; size: number; bold: boolean }> = {
-  1: { color: "#c8ccd8", size: 13, bold: false },
-  2: { color: "#c8ccd8", size: 13, bold: false },
-  3: { color: "#ffffff", size: 14, bold: false },
-  4: { color: "#d2a8ff", size: 17, bold: true },
-  5: { color: "#ffd36b", size: 21, bold: true },
-};
+// 大きさは額で決める（強い一撃ほど目立つ）。覚醒した武器は金色
+const sizeOf = (amount: number) => Math.round(Math.min(24, 12 + 3 * Math.log10(amount)));
 
 interface Pop {
   text: Phaser.GameObjects.Text;
@@ -25,7 +20,7 @@ export class DamageNumbers {
 
   constructor(private scene: Phaser.Scene) {}
 
-  add(x: number, y: number, amount: number, rank: number): void {
+  add(x: number, y: number, amount: number, awakened = false): void {
     if (amount < 1) return;
     let text = this.pool.pop();
     if (!text && this.active.length >= MAX_ACTIVE) {
@@ -36,9 +31,9 @@ export class DamageNumbers {
       text = this.scene.add.text(0, 0, "", { fontFamily: "'Noto Sans JP', sans-serif", stroke: "#000000", strokeThickness: 3 });
       text.setOrigin(0.5, 1).setDepth(10);
     }
-    const s = STYLE_BY_RANK[rank] ?? STYLE_BY_RANK[3];
+    const size = sizeOf(amount);
     text.setText(String(Math.round(amount)))
-      .setColor(s.color).setFontSize(s.size).setFontStyle(s.bold ? "bold" : "normal")
+      .setColor(awakened ? "#ffd36b" : "#ffffff").setFontSize(size).setFontStyle(size >= 18 || awakened ? "bold" : "normal")
       .setPosition(x + (Math.random() - 0.5) * 10, y - 12).setAlpha(1).setVisible(true);
     this.active.push({ text, age: 0, y0: text.y });
   }

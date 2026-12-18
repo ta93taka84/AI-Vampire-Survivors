@@ -41,7 +41,7 @@ export interface BurstFx extends Vec { radius: number; life: number; color?: str
 export interface Fx extends FxCmd { age: number }
 
 const FIELD_TICK = 0.25;
-const LINE_SHOW = 0.15;
+const LINE_SHOW = 0.3; // 見た目だけ。短いと線の武器が画面に映らない
 const BURST_SHOW = 0.3;
 const PERSISTENT = new Set<Motion>(["orbit", "still"]); // 寿命まで残り、同じ敵に間を空けて何度も当たる
 

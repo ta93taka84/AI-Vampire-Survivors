@@ -9,8 +9,14 @@ export class GlyphLayer {
 
   constructor(private scene: Phaser.Scene) {}
 
-  begin(): void {
+  private fx = 0;
+  private fy = 0;
+
+  // 主人公の位置を受け取り、その近くの字は薄く描く（字に主人公が埋もれないように）
+  begin(focusX = 0, focusY = 1e9): void {
     this.used = 0;
+    this.fx = focusX;
+    this.fy = focusY;
   }
 
   draw(x: number, y: number, text: string, color: string, size: number, alpha = 1, angle = 0): void {
@@ -26,6 +32,7 @@ export class GlyphLayer {
     if (t.text !== text) t.setText(text);
     if (t.style.fontSize !== px) t.setFontSize(px);
     if (t.style.color !== color) t.setColor(color);
+    if ((x - this.fx) ** 2 + (y - this.fy) ** 2 < 36 * 36) alpha *= 0.4;
     t.setPosition(x, y).setAlpha(alpha).setRotation(angle).setVisible(true);
   }
 

@@ -353,7 +353,7 @@ export class GameScene extends Phaser.Scene {
     if (st) st.damage += dealt;
     if (flash) {
       e.hitFlash = 0.08;
-      this.damageNumbers.add(e.x, e.y, dmg, source instanceof Weapon ? source.rank : 3);
+      this.damageNumbers.add(e.x, e.y, dmg, source instanceof Weapon && source.awakened);
     }
     if (e.hp > 0) return false;
     e.dead = true;
@@ -514,7 +514,7 @@ export class GameScene extends Phaser.Scene {
 
     this.chars.draw(this.elapsed, this.player, this.moving, this.facingLeft, this.enemies);
 
-    this.glyphs.begin();
+    this.glyphs.begin(this.player.x, this.player.y);
     for (const w of this.weapons) w.draw(g, this.glyphs);
     this.glyphs.end();
 
