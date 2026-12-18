@@ -5,6 +5,8 @@ import { normalizeInput, weightedLength } from "./inputLimit";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
+let detachCurrent: (() => void) | null = null;
+
 export type LevelUpChoice<R> = { kind: "new"; result: R } | { kind: "upgrade"; index: number };
 
 export interface UpgradeOption { name: string; level: number; detail?: string }
@@ -47,6 +49,9 @@ export function askLevelUp<R>(
   // 前の武器の通知がパネルの題名に重ならないよう消す
   $("toast").classList.add("hidden");
 
+  // 前の画面がまだ開いていれば（やり直しなど）受付を外す。前の待ちは解決しない（古い処理は進めない）
+  detachCurrent?.();
+
   return new Promise((resolve) => {
     const ctl = new AbortController();
     let busy = false;
@@ -69,7 +74,11 @@ export function askLevelUp<R>(
       for (const b of buttons) b.disabled = busy;
     };
 
-    const close = (choice: LevelUpChoice<R>) => {
+    // 受付をすべて外す（やり直しで前の画面が残ったときも、ここで外す）
+    let detached = false;
+    const detach = () => {
+      if (detached) return;
+      detached = true;
       input.removeEventListener("input", refresh);
       input.removeEventListener("keydown", onKey);
       submit.removeEventListener("click", done);
@@ -81,6 +90,11 @@ export function askLevelUp<R>(
       input.disabled = false;
       modal.classList.add("hidden");
       input.blur();
+      if (detachCurrent === detach) detachCurrent = null;
+    };
+    const close = (choice: LevelUpChoice<R>) => {
+      if (detached) return; // 外されたあと（やり直し後）に前の生成が終わっても、新しい画面には触らない
+      detach();
       resolve(choice);
     };
 
@@ -133,16 +147,10 @@ export function askLevelUp<R>(
     submit.addEventListener("click", done);
     skip.addEventListener("click", onSkip);
     window.addEventListener("keydown", onDigit);
+    detachCurrent = detach;
     refresh();
     modal.classList.remove("hidden");
     input.focus();
-    // 開いた瞬間に押されていたキーの文字が入っていたら消す
-    setTimeout(() => {
-      if (!busy && input.value.length > 0 && new Set(input.value).size === 1) {
-        input.value = "";
-        refresh();
-      }
-    }, 300);
   });
 }
 

@@ -45,7 +45,9 @@ export function showAwakening(oldName: string, run: (signal: AbortSignal) => Pro
       for (const id of revealIds) $(id).classList.toggle("hidden", id === "awaken-note" && !r.note);
       ok.classList.remove("hidden");
 
+      let keyTimer = 0;
       const close = () => {
+        clearTimeout(keyTimer); // 300ms 以内に閉じたとき、後から Enter の受付が付いて残らないように
         ok.removeEventListener("click", close);
         window.removeEventListener("keydown", onKey);
         modal.classList.add("hidden");
@@ -54,7 +56,7 @@ export function showAwakening(oldName: string, run: (signal: AbortSignal) => Pro
       const onKey = (e: KeyboardEvent) => { if (e.key === "Enter") close(); };
       ok.addEventListener("click", close);
       // 直前のキー操作で即閉じないよう少し待ってから Enter を受け付ける
-      setTimeout(() => window.addEventListener("keydown", onKey), 300);
+      keyTimer = window.setTimeout(() => window.addEventListener("keydown", onKey), 300);
     });
   });
 }

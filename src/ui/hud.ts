@@ -85,7 +85,12 @@ export function showResult(cleared: boolean, detail: string, weapons: WeaponStat
   const modal = $("result");
   modal.classList.remove("hidden");
 
+  let done = false;
+  let keyTimer = 0;
   const retry = () => {
+    if (done) return; // 一度だけ
+    done = true;
+    clearTimeout(keyTimer); // 600ms 以内に押したとき、後から R の受付が付いて残らないように
     window.removeEventListener("keydown", onKey);
     $("result-retry").removeEventListener("click", retry);
     modal.classList.add("hidden");
@@ -95,7 +100,7 @@ export function showResult(cleared: boolean, detail: string, weapons: WeaponStat
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "r" || e.key === "R") retry();
   };
-  setTimeout(() => window.addEventListener("keydown", onKey), 600);
+  keyTimer = window.setTimeout(() => window.addEventListener("keydown", onKey), 600);
   $("result-retry").addEventListener("click", retry);
 }
 
@@ -167,6 +172,7 @@ export function showMaxLevelToast(name: string): void {
   showToast(`最大レベル：${name}`, ["これ以上は強化できません"]);
 }
 
+let hintTimer = 0;
 // 開始直後に操作と目的を数秒だけ出す
 export function showStartHint(): void {
   const el = document.getElementById("hint");
@@ -174,7 +180,8 @@ export function showStartHint(): void {
   const touch = window.matchMedia("(pointer: coarse)").matches;
   el.textContent = `${touch ? "画面をドラッグで移動" : "WASD / 矢印キーで移動"}・青いジェムを集めてレベルアップ・入力した言葉が武器になる・5分生き延びよう`;
   el.classList.remove("hidden");
-  setTimeout(() => el.classList.add("hidden"), 7000);
+  clearTimeout(hintTimer);
+  hintTimer = window.setTimeout(() => el.classList.add("hidden"), 7000);
 }
 
 // 地域に入ったときに、画面中央に地域名を少しの間出す
