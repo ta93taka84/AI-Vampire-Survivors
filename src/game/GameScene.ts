@@ -285,7 +285,8 @@ export class GameScene extends Phaser.Scene {
     const c = this.charge;
     const p = this.player;
     c.t += dt;
-    const stopped = e.marks.some((m) => m.kind === "stop");
+    // 止める・逃げる印が付いている間は突進しない（遅くする・引く・押すは突進中も効く）
+    const stopped = e.marks.some((m) => m.kind === "stop" || m.kind === "flee");
     if (c.state === "walk") {
       moveEnemy(e, p, dt, e.speed * chase);
       const d = Math.hypot(p.x - e.x, p.y - e.y) || 1;
@@ -297,10 +298,8 @@ export class GameScene extends Phaser.Scene {
     } else if (c.state === "wind") {
       if (c.t >= BOSS_CHARGE.windup) this.charge = { ...c, state: "dash", t: 0 };
     } else {
-      if (!stopped) {
-        e.x += c.dx * e.speed * BOSS_CHARGE.speedMul * dt;
-        e.y += c.dy * e.speed * BOSS_CHARGE.speedMul * dt;
-      }
+      // 突進の向きの遠くを目指して動かす（moveEnemy の中で遅くする・引く・押すの印が効く）
+      if (!stopped) moveEnemy(e, { x: e.x + c.dx * 1e4, y: e.y + c.dy * 1e4 }, dt, e.speed * BOSS_CHARGE.speedMul);
       if (c.t >= BOSS_CHARGE.dash || stopped) this.charge = { state: "walk", t: 0, dx: 0, dy: 0 };
     }
   }

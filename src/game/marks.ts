@@ -23,6 +23,8 @@ export function applyMark(e: Enemy, cmd: MarkCmd, unit: number, source: object |
   if (old) {
     old.stacks = Math.min(10, old.stacks + cmd.stacks);
     old.left = Math.max(old.left, seconds);
+    // 別の武器が同じ印を重ねたときは、重ねと時間だけ伸ばす（強さと手柄は最初に付けた武器のまま。乗っ取りを防ぐ）
+    if (old.source !== source && old.source !== undefined) return;
     old.power = Math.max(old.power, cmd.power);
     old.dps = cmd.kind === "dot" ? old.power * unit : 0;
     old.source = source;

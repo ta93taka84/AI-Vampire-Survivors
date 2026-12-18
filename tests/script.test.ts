@@ -223,3 +223,16 @@ describe("箱の安全（16回目・重い再帰）", () => {
     b.dispose();
   });
 });
+
+describe("印の重ね（24回目）", () => {
+  it("別の武器が同じ印を重ねても、強さと手柄は最初の武器のまま", async () => {
+    const { applyMark } = await import("../src/game/marks");
+    const a = {}, b = {};
+    const e = { x: 0, y: 0, dead: false, boss: undefined, marks: [] as never[] } as never as Parameters<typeof applyMark>[0];
+    applyMark(e, { kind: "dot", name: "朽ち", seconds: 2, power: 0.5, stacks: 1 } as never, 1, a, { x: 0, y: 0 });
+    applyMark(e, { kind: "dot", name: "朽ち", seconds: 2, power: 0.5, stacks: 1 } as never, 6, b, { x: 0, y: 0 });
+    expect(e.marks[0].dps).toBe(0.5);
+    expect(e.marks[0].source).toBe(a);
+    expect(e.marks[0].stacks).toBe(2);
+  });
+});
