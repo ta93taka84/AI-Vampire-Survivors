@@ -103,7 +103,7 @@ let toastTimer = 0;
 export const rankStars = (rank: number) => "★".repeat(rank) + "☆".repeat(MAX_RANK - rank);
 
 // 生成・強化された武器の内容を数秒表示する
-export function showWeaponToast(spec: WeaponSpec, rank: number, damage: number, label: string): void {
+export function showWeaponToast(spec: WeaponSpec, rank: number, damage: number, label: string, paysHp = false): void {
   const el = $("toast");
   const rankEl = document.createElement("div");
   rankEl.className = `rank rank-${rank}`;
@@ -117,6 +117,13 @@ export function showWeaponToast(spec: WeaponSpec, rank: number, damage: number, 
   meta.className = "meta";
   meta.textContent = `${spec.glyph ? `【${spec.glyph}】` : ""}${spec.effect} ／ 威力${damage.toFixed(1)} 間隔${spec.cooldown.toFixed(2)}秒`;
   el.replaceChildren(rankEl, title, desc, meta);
+  if (paysHp) {
+    // HP を払う武器は気づかないうちに倒れやすいので、はっきり知らせる
+    const warn = document.createElement("div");
+    warn.className = "warn";
+    warn.textContent = "⚠ この武器は HP を消費して強くなる";
+    el.append(warn);
+  }
   el.classList.toggle("jackpot", rank === MAX_RANK);
   el.classList.remove("hidden");
   clearTimeout(toastTimer);
@@ -156,6 +163,16 @@ export function showBrokenToast(name: string, reason: string): void {
 
 export function showMaxLevelToast(name: string): void {
   showToast(`最大レベル：${name}`, ["これ以上は強化できません"]);
+}
+
+// 開始直後に操作と目的を数秒だけ出す
+export function showStartHint(): void {
+  const el = document.getElementById("hint");
+  if (!el) return;
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+  el.textContent = `${touch ? "画面をドラッグで移動" : "WASD / 矢印キーで移動"}・青いジェムを集めてレベルアップ・入力した言葉が武器になる・5分生き延びよう`;
+  el.classList.remove("hidden");
+  setTimeout(() => el.classList.add("hidden"), 7000);
 }
 
 // 地域に入ったときに、画面中央に地域名を少しの間出す

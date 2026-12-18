@@ -181,3 +181,11 @@ html, body { overscroll-behavior: none; }
 @media (prefers-reduced-motion: reduce) {
   #area-name.show { animation: none; opacity: 1; transform: none; }
 }
+
+#hint {
+  position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%);
+  width: min(560px, calc(100% - 32px)); padding: 8px 12px; text-align: center;
+  background: rgba(10, 14, 28, 0.82); border: 1px solid #3a4466; border-radius: 8px;
+  color: #e6e9ff; font-size: 14px; line-height: 1.5; pointer-events: none;
+}
+#toast .warn { color: #ff8a8a; font-weight: 700; margin-top: 4px; }

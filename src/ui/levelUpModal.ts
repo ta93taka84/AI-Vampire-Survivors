@@ -29,6 +29,9 @@ export function askLevelUp<R>(
   const upgradeSection = $("levelup-upgrade-section");
   const upgradeList = $("levelup-upgrades");
 
+  // 前の武器の通知がパネルの題名に重ならないよう消す
+  $("toast").classList.add("hidden");
+
   return new Promise((resolve) => {
     const ctl = new AbortController();
     let busy = false;
@@ -37,7 +40,9 @@ export function askLevelUp<R>(
     const refresh = () => {
       const len = weightedLength(input.value);
       const over = len > INPUT_LIMIT.max;
-      count.textContent = `${len} / ${INPUT_LIMIT.max}`;
+      const left = INPUT_LIMIT.max - len;
+      // 重み付きの数値そのものは分かりにくいので、日本語で何文字入るかで出す
+      count.textContent = over ? "長すぎます" : `あと約${Math.floor(left / INPUT_LIMIT.wideWeight)}文字（英字なら${left}文字）`;
       count.parentElement!.classList.toggle("over", over);
       submit.disabled = busy || over || normalizeInput(input.value).length === 0;
       for (const b of buttons) b.disabled = busy;

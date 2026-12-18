@@ -6,7 +6,7 @@ export const PLAYER = {
   maxHp: 100,
   speed: 180,
   radius: 12,
-  pickupRadius: 70, // この距離に入ったジェムは吸い寄せられる
+  pickupRadius: 110, // この距離に入ったジェムは吸い寄せられる
   collectRadius: 16,
 };
 
@@ -42,7 +42,7 @@ export const BOSSES = [
 
 // 湧き間隔（秒）と一度に湧く数。時間経過で線形に変化する。
 export const SPAWN = {
-  intervalStart: 1.0,
+  intervalStart: 0.7, // 序盤に敵が少なすぎると最初のレベルアップまで退屈
   intervalEnd: 0.25,
   batchStart: 1,
   batchEnd: 6,

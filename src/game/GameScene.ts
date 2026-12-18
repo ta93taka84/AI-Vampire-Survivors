@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { BOSSES, EFFECTS, ENEMY, ENEMY_KINDS, PLAYER, RUN_SECONDS, SPAWN, VIEW, WEAPON_SLOTS, XP } from "../config";
-import { showAreaName, showBrokenToast, showMaxLevelToast, showResult, showUpgradeToast, showWeaponToast, updateHud } from "../ui/hud";
+import { showAreaName, showBrokenToast, showStartHint, showMaxLevelToast, showResult, showUpgradeToast, showWeaponToast, updateHud } from "../ui/hud";
 import { showAwakening } from "../ui/awakenModal";
 import { generateAwakening } from "../weapons/awaken";
 import { askLevelUp, askUpgrade } from "../ui/levelUpModal";
@@ -70,6 +70,7 @@ export class GameScene extends Phaser.Scene {
     this.gems = [];
     for (const w of this.weapons) w.dispose(); // やり直しのとき、前の箱を片付ける
     this.weapons = [new Weapon(starterWeapon())];
+    showStartHint();
     this.nextEnemyId = 1;
     this.dirX = 0;
     this.dirY = 1;
@@ -444,7 +445,7 @@ export class GameScene extends Phaser.Scene {
     }
     const w = new Weapon(result.weapon);
     this.weapons.push(w);
-    showWeaponToast(spec, w.rank, w.levelStats(1).damage, sourceLabel(result));
+    showWeaponToast(spec, w.rank, w.levelStats(1).damage, sourceLabel(result), (result.weapon.report?.pay ?? 0) > 0);
   }
 
   private finish(cleared: boolean): void {
@@ -468,6 +469,12 @@ export class GameScene extends Phaser.Scene {
     const area = this.stage.update(this.player.x - vw / 2, this.player.y - vh / 2, vw, vh, this.player);
     if (area) showAreaName(AREA_NAME[area]);
 
+    // 草地で見えるよう、暗い縁取りを先に描く
+    g.fillStyle(0x0b2233, 1);
+    for (const gem of this.gems) {
+      const half = (gem.value >= 10 ? 7 : gem.value >= 2 ? 4 : 3) + 1;
+      g.fillRect(gem.x - half, gem.y - half, half * 2, half * 2);
+    }
     g.fillStyle(0x44ddff, 1);
     for (const gem of this.gems) {
       // 経験値が多い宝石ほど大きく、ボスの宝石は金色
