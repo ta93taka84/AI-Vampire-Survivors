@@ -18,7 +18,13 @@ html, body {
 .hud-row { display: flex; gap: 20px; align-items: center; }
 .hp { position: relative; width: 200px; height: 18px; background: #400; border: 1px solid #000; }
 #hp-bar { height: 100%; background: #d33; }
-#hp-text { position: absolute; inset: 0; text-align: center; line-height: 18px; font-size: 12px; }
+#hp-text { position: absolute; inset: 0; text-align: center; line-height: 18px; font-size: 14px; font-weight: 700; }
+/* 武器の代償（HP を払う）の下限の位置（config.ts の RISK.payFloor と同じ 40%） */
+.hp-floor { position: absolute; top: 0; bottom: 0; left: 40%; width: 1px; background: rgba(255, 255, 255, 0.55); }
+.hp.low #hp-bar { animation: hp-blink 0.6s steps(2) infinite; }
+@keyframes hp-blink { 50% { background: #ff7070; } }
+#vignette.danger { background: radial-gradient(ellipse at center, rgba(0,0,0,0) 40%, rgba(120,0,0,0.6) 100%); }
+@media (prefers-reduced-motion: reduce) { .hp.low #hp-bar { animation: none; } }
 #time { font-size: 20px; font-weight: 700; }
 .xp { margin-top: 6px; height: 6px; background: #223; }
 #xp-bar { height: 100%; background: #4af; }

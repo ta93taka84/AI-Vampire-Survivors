@@ -26,6 +26,10 @@ let lastWeaponsKey = "";
 export function updateHud(s: HudState): void {
   $("hp-bar").style.width = `${(Math.max(0, s.hp) / s.maxHp) * 100}%`;
   $("hp-text").textContent = `HP ${Math.ceil(Math.max(0, s.hp))} / ${s.maxHp}`;
+  // HP が少ないときは、バーを点滅させ画面の縁を赤くする
+  const low = s.hp / s.maxHp < 0.3;
+  $("hp-bar").parentElement!.classList.toggle("low", low);
+  $("vignette").classList.toggle("danger", low);
   $("time").textContent = `${formatTime(s.elapsed)} / ${formatTime(s.runSeconds)}`;
   $("level").textContent = `Lv ${s.level}`;
   $("xp-bar").style.width = `${Math.min(1, s.xp / s.xpToNext) * 100}%`;
@@ -186,9 +190,13 @@ export function showStartHint(): void {
 
 // 地域に入ったときに、画面中央に地域名を少しの間出す
 let areaTimer: ReturnType<typeof setTimeout> | undefined;
-export function showAreaName(name: string): void {
+let priorityUntil = 0;
+// priority の知らせ（ボスの登場）は、表示中に地域名で上書きされない
+export function showAreaName(name: string, priority = false): void {
   const el = document.getElementById("area-name");
   if (!el) return;
+  if (!priority && performance.now() < priorityUntil) return;
+  if (priority) priorityUntil = performance.now() + 2200;
   el.textContent = name;
   el.classList.remove("show");
   void el.offsetWidth; // 連続で出したときもアニメーションを最初からやり直す

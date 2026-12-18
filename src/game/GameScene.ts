@@ -57,6 +57,7 @@ export class GameScene extends Phaser.Scene {
   private lastHurtBy = ""; // 死因の表示用（最後にダメージを受けた相手）
   private sepGrid = new Map<number, Enemy[]>(); // separateEnemies の近傍表（使い回す）
   private stillTime = 0; // 立ち止まっている秒数
+  private hurtFlash = 0; // 被弾の表示（主人公を赤く染める）の残り秒数
   private level = 1;
   private xp = 0;
   private kills = 0;
@@ -209,8 +210,10 @@ export class GameScene extends Phaser.Scene {
         this.cameras.main.shake(120, 0.006);
       }
     }
+    this.hurtFlash = Math.max(0, this.hurtFlash - dt);
     if (hurt > 0) {
       p.hp -= hurt;
+      this.hurtFlash = 0.12;
       for (const w of this.weapons) w.onHurt(hurt);
     }
     this.separateEnemies();
@@ -262,7 +265,7 @@ export class GameScene extends Phaser.Scene {
     if (boss && this.elapsed >= boss.at) {
       this.nextBoss += 1;
       this.enemies.push(this.makeEnemy(around(), boss.sprite, boss.size, boss.hp, baseSpeed * boss.speed, boss.xp, boss.contactDps, boss.name));
-      showAreaName(`${boss.name}が現れた`);
+      showAreaName(`${boss.name}が現れた`, true);
       this.spawnPause = SPAWN.bossPause;
     }
     if (this.spawnPause > 0) {
@@ -552,7 +555,27 @@ export class GameScene extends Phaser.Scene {
       if (gem.value >= 10) g.fillStyle(0x44ddff, 1);
     }
 
-    this.chars.draw(this.elapsed, this.player, this.moving, this.facingLeft, this.enemies);
+    this.chars.draw(this.elapsed, this.player, this.moving, this.facingLeft, this.enemies, this.hurtFlash > 0);
+
+    // ボスが画面の外にいるときは、画面の端にボスの向きを示す矢印を出す
+    const boss = this.enemies.find((e) => e.boss && !e.dead);
+    if (boss) {
+      const v = { x: this.player.x - vw / 2, y: this.player.y - vh / 2, right: this.player.x + vw / 2, bottom: this.player.y + vh / 2 };
+      const pad = 28 / cam.zoom;
+      const inside = boss.x > v.x && boss.x < v.right && boss.y > v.y && boss.y < v.bottom;
+      if (!inside) {
+        const ax = Math.min(v.right - pad, Math.max(v.x + pad, boss.x));
+        const ay = Math.min(v.bottom - pad, Math.max(v.y + pad, boss.y));
+        const a = Math.atan2(boss.y - this.player.y, boss.x - this.player.x);
+        const s = 14 / cam.zoom;
+        g.fillStyle(0xff5040, 0.9);
+        g.fillTriangle(
+          ax + Math.cos(a) * s, ay + Math.sin(a) * s,
+          ax + Math.cos(a + 2.4) * s, ay + Math.sin(a + 2.4) * s,
+          ax + Math.cos(a - 2.4) * s, ay + Math.sin(a - 2.4) * s,
+        );
+      }
+    }
 
     this.glyphs.begin(this.player.x, this.player.y);
     for (const w of this.weapons) w.draw(g, this.glyphs);

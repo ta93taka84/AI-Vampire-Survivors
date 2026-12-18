@@ -29,7 +29,7 @@ export class CharacterLayer {
     this.player = scene.add.image(0, 0, spriteKey(PLAYER_SPRITE)).setScale(SPRITE_SCALE).setOrigin(0.5, ORIGIN_Y);
   }
 
-  draw(time: number, player: { x: number; y: number }, moving: boolean, facingLeft: boolean, enemies: Enemy[]): void {
+  draw(time: number, player: { x: number; y: number }, moving: boolean, facingLeft: boolean, enemies: Enemy[], hurt = false): void {
     const sh = this.shadows;
     sh.clear();
     sh.fillStyle(0x0a1405, 0.35);
@@ -37,7 +37,10 @@ export class CharacterLayer {
     // 主人公：歩いているときだけ小さく跳ねる
     const feet = player.y + PLAYER.radius;
     const hop = moving ? hopOf(time, STEP_RATE.mage, 0) : 0;
-    this.player.setPosition(player.x, feet - hop).setFlipX(facingLeft).setDepth(depthOf(player.y));
+    // 主人公はどの敵よりも手前に描く（大きなボスに隠れないように）。被弾した瞬間は赤く染める
+    this.player.setPosition(player.x, feet - hop).setFlipX(facingLeft).setDepth(PLAYER_DEPTH);
+    if (hurt) this.player.setTint(0xff6060);
+    else this.player.clearTint();
     sh.fillEllipse(player.x, feet - 1, 30, 8);
 
     // 敵：足りない分だけ画像を足し、余った分は隠す
@@ -80,7 +83,11 @@ export class CharacterLayer {
         .setPosition(ex, ey - lift)
         .setFlipX(player.x < e.x) // 主人公の方を向く
         .setDepth(depthOf(e.y));
-      if (e.hitFlash > 0) img.setTintFill(0xffffff);
+      // ボスは毎フレームのように当たるので、白く塗りつぶさず淡く染める（白い塊で周りが見えなくなるため）
+      if (e.hitFlash > 0) {
+        if (e.boss) img.setTint(0xffc0c0);
+        else img.setTintFill(0xffffff);
+      }
       else {
         let burn = false;
         let slow = false;
@@ -104,6 +111,7 @@ function hopOf(time: number, stepsPerSec: number, offset: number): number {
 }
 
 // 下にいるものほど手前に描く。武器のエフェクト（深さ0）より奥、ステージ（-9）より手前
+const PLAYER_DEPTH = -0.05; // 敵（-1.9〜-0.1）より手前、武器のエフェクト（0）より奥
 function depthOf(y: number): number {
   return -1 + Math.max(-0.9, Math.min(0.9, y * 1e-6));
 }
