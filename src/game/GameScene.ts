@@ -58,6 +58,7 @@ export class GameScene extends Phaser.Scene {
   private sepGrid = new Map<number, Enemy[]>(); // separateEnemies の近傍表（使い回す）
   private stillTime = 0; // 立ち止まっている秒数
   private hurtFlash = 0; // 被弾の表示（主人公を赤く染める）の残り秒数
+  private bossKills = 0;
   private level = 1;
   private xp = 0;
   private kills = 0;
@@ -87,6 +88,7 @@ export class GameScene extends Phaser.Scene {
     this.bossHitCd = 0;
     this.lastHurtBy = "";
     this.stillTime = 0;
+    this.bossKills = 0;
     this.level = 1;
     this.xp = 0;
     this.kills = 0;
@@ -114,8 +116,10 @@ export class GameScene extends Phaser.Scene {
       heal: (n) => this.heal(n),
       pay: (n) => {
         // 代償：HP を払う。最大 HP の一定割合より下では払わない（払い続けて瀕死に張り付かないように）
-        const floor = PLAYER.maxHp * RISK.payFloor;
-        if (this.player.hp > floor) this.player.hp = Math.max(floor, this.player.hp - n);
+        const floor = PLAYER.maxHp * (this.weapons.length < 2 ? RISK.payFloorFirst : RISK.payFloor);
+        const p = this.player;
+        const near = this.enemies.some((e) => !e.dead && (e.x - p.x) ** 2 + (e.y - p.y) ** 2 < RISK.payNear ** 2);
+        if (near && p.hp > floor) p.hp = Math.max(floor, p.hp - n);
       },
       objectCount: () => this.weapons.reduce((sum, w) => sum + w.objectCount, 0),
     };
@@ -377,7 +381,10 @@ export class GameScene extends Phaser.Scene {
     this.kills += 1;
     if (st) st.kills += 1;
     this.gems.push({ x: e.x, y: e.y, value: e.xp * XP.gemValue, magnet: false });
-    if (e.boss) this.player.hp = Math.min(PLAYER.maxHp, this.player.hp + RECOVERY.bossKill);
+    if (e.boss) {
+      this.player.hp = Math.min(PLAYER.maxHp, this.player.hp + RECOVERY.bossKill);
+      this.bossKills += 1;
+    }
     return true;
   }
 
@@ -436,11 +443,15 @@ export class GameScene extends Phaser.Scene {
       const first = this.weapons.length === 0;
       const candidates = this.weapons.filter((w) => !w.maxed);
       // 選ぶ前に伸びが分かるよう、次のレベルの数値を添える
+      const total = this.weapons.reduce((sum, w) => sum + (this.stats.get(w)?.damage ?? 0), 0);
       const upgrades = candidates.map((w) => {
         const now = w.levelStats(w.level);
         const next = w.levelStats(w.level + 1, w.level + 1 >= MAX_LEVEL || w.awakened);
         const detail = `威力 ${now.damage.toFixed(1)}→${next.damage.toFixed(1)} ／ 間隔 ${now.cooldown.toFixed(2)}→${next.cooldown.toFixed(2)}秒`;
-        return { name: w.spec.name, level: w.level, detail: w.level + 1 >= MAX_LEVEL ? `${detail}・名前と動きが進化` : detail };
+        // どの武器が効いているか分かるよう、これまでの与ダメージの割合も出す
+        const share = total > 0 ? Math.round(((this.stats.get(w)?.damage ?? 0) / total) * 100) : 0;
+        const d = `${detail} ／ これまで全体の${share}%`;
+        return { name: w.spec.name, level: w.level, detail: w.level + 1 >= MAX_LEVEL ? `${d}・名前と動きが進化` : d };
       });
 
       if (this.weapons.length < WEAPON_SLOTS) {
@@ -520,9 +531,10 @@ export class GameScene extends Phaser.Scene {
   private finish(cleared: boolean): void {
     this.ended = true;
     const cause = !cleared && this.lastHurtBy ? `${this.lastHurtBy}に倒された ／ ` : "";
+    const bossLine = ` ／ ボス撃破 ${this.bossKills} / ${BOSSES.length}`;
     const sec = Math.floor(this.elapsed);
     const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-    const detail = `${cause}Lv ${this.level} ／ 撃破 ${this.kills} ／ 生存 ${clock(sec)} / ${clock(RUN_SECONDS)}`;
+    const detail = `${cause}Lv ${this.level} ／ 撃破 ${this.kills}${bossLine} ／ 生存 ${clock(sec)} / ${clock(RUN_SECONDS)}`;
     const weaponStats = this.weapons.map((w) => ({
       name: `${w.awakened ? "★" : ""}${w.spec.name}`, rank: w.rank, level: w.level,
       damage: this.stats.get(w)?.damage ?? 0, kills: this.stats.get(w)?.kills ?? 0,

@@ -18,7 +18,7 @@ export const ENEMY = {
   hpPerMinute: 6,
   hpPerMinuteSq: 2.3,
   baseSpeed: 60,
-  speedPerMinute: 8,
+  speedPerMinute: 14, // 5分目には一番速い敵（蝙蝠）が主人公より速くなり、逃げ回るだけでは済まない
   contactDps: 8, // 接触中に1体あたり毎秒受けるダメージ（ボスは BOSSES の値）
   maxAlive: 300,
 };
@@ -37,7 +37,7 @@ export const ENEMY_KINDS = [
 export const BOSSES = [
   { sprite: "ogre", name: "オーガ", at: 90, hp: 600, xp: 15, size: 2, speed: 0.7, contactDps: 20 },
   { sprite: "lich", name: "死霊の魔術師", at: 180, hp: 2000, xp: 40, size: 2.5, speed: 0.6, contactDps: 30 },
-  { sprite: "dragon", name: "ドラゴン", at: 270, hp: 5000, xp: 100, size: 3, speed: 0.5, contactDps: 45 },
+  { sprite: "dragon", name: "ドラゴン", at: 240, hp: 5000, xp: 100, size: 3, speed: 0.5, contactDps: 45 },
 ] as const;
 
 // 湧き間隔（秒）と一度に湧く数。時間経過で線形に変化する。
@@ -52,6 +52,8 @@ export const SPAWN = {
 // 動き方で差が出るようにする調整
 export const RISK = {
   payFloor: 0.4, // 武器の代償（g.pay）はこの割合の HP より下では払わない
+  payFloorFirst: 0.7, // 武器が1本だけの間の下限（最初の1本が代償の武器でも序盤で詰まないように）
+  payNear: 150, // この距離に敵がいないときは払わない（何も倒さずに払い続けないように）
   stillAfter: 2, // 立ち止まってこの秒数を過ぎると…
   stillSpeedUp: 1.2, // 敵がこの倍率で速く寄ってくる（動かないのが一番強い、を防ぐ）
   contactMax: 3, // 通常の敵の接触ダメージは同時にこの体数分まで（囲まれても抜け出す時間を残す）
