@@ -15,6 +15,7 @@ import type { GenerateResult } from "../weapons/generator";
 import { getGeneratorDeps } from "../weapons/deps";
 import { normalizeForCache } from "../weapons/mock";
 import { MAX_LEVEL, Weapon } from "../weapons/runtime";
+import { clock, loadRecords, saveRecord } from "./record";
 import type { LevelStats } from "../weapons/runtime";
 import type { World } from "../weapons/script/engine";
 import { GlyphLayer } from "./glyphs";
@@ -60,6 +61,7 @@ export class GameScene extends Phaser.Scene {
   private bossHitCd = 0; // ボスに当たったあとの無敵の残り秒数
   private charge: { state: "walk" | "wind" | "dash"; t: number; dx: number; dy: number } = { state: "walk", t: 0, dx: 0, dy: 0 };
   private lastBossKill = -999; // 最後にボスを倒した時刻
+  private killedBosses: string[] = [];
   private lastHurtBy = ""; // 死因の表示用（最後にダメージを受けた相手）
   private sepGrid = new Map<number, Enemy[]>(); // separateEnemies の近傍表（使い回す）
   private stillTime = 0; // 立ち止まっている秒数
@@ -94,6 +96,7 @@ export class GameScene extends Phaser.Scene {
     this.bossHitCd = 0;
     this.charge = { state: "walk", t: 0, dx: 0, dy: 0 };
     this.lastBossKill = -999;
+    this.killedBosses = [];
     this.lastHurtBy = "";
     this.stillTime = 0;
     this.bossKills = 0;
@@ -442,6 +445,7 @@ export class GameScene extends Phaser.Scene {
     if (e.boss) {
       this.player.hp = Math.min(PLAYER.maxHp, this.player.hp + RECOVERY.bossKill);
       this.bossKills += 1;
+      this.killedBosses.push(e.boss);
       this.lastBossKill = this.elapsed;
       showAreaName(`${e.boss}を倒した　HP +${RECOVERY.bossKill}`, true);
       this.cameras.main.flash(200, 255, 230, 160);
@@ -528,7 +532,7 @@ export class GameScene extends Phaser.Scene {
           },
           upgrades,
           this.weapons.map((w) => ({ name: w.spec.name, maxed: w.maxed })),
-          first ? { title: "最初の武器", lead: "敵の群れから5分生き延びよう。あなたの言葉が最初の武器になります（どんな言葉でも）" } : undefined,
+          first ? { title: "最初の武器", lead: firstLead() } : undefined,
         );
         if (choice.kind === "new") await this.addGeneratedWeapon(choice.result);
         else await this.upgradeWeapon(candidates[choice.index]);
@@ -602,16 +606,29 @@ export class GameScene extends Phaser.Scene {
 
   private finish(cleared: boolean): void {
     this.ended = true;
-    const cause = !cleared && this.lastHurtBy ? `${this.lastHurtBy}に倒された ／ ` : "";
-    const bossLine = ` ／ ボス撃破 ${this.bossKills} / ${BOSSES.length}`;
     const sec = Math.floor(this.elapsed);
-    const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-    const detail = `${cause}Lv ${this.level} ／ 撃破 ${this.kills}${bossLine} ／ 生存 ${clock(sec)} / ${clock(RUN_SECONDS)}`;
+    const cause = !cleared && this.lastHurtBy ? this.lastHurtBy : "";
+    // ボスは名前ごとに：倒した✓、戦っている途中なら残りの割合、まだ出ていなければ —
+    const alive = this.enemies.find((e) => e.boss && !e.dead);
+    const bosses = BOSSES.map((b, i) => {
+      if (this.killedBosses.includes(b.name)) return `${b.name}✓`;
+      if (alive?.boss === b.name) return `${b.name} 残り${Math.ceil((alive.hp / alive.maxHp) * 100)}%`;
+      return i < this.nextBoss ? b.name : `${b.name} —`;
+    }).join("　");
     const weaponStats = this.weapons.map((w) => ({
       name: `${w.awakened ? "★" : ""}${w.spec.name}`, rank: w.rank, level: w.level,
       damage: this.stats.get(w)?.damage ?? 0, kills: this.stats.get(w)?.kills ?? 0,
     }));
-    showResult(cleared, detail, weaponStats, () => this.scene.restart());
+    const top = [...weaponStats].sort((a, b) => b.damage - a.damage)[0]?.name ?? "";
+    const before = saveRecord({ sec, cleared, cause, best: top });
+    const prev = before.last ? `前回 ${clock(before.last.sec)} → 今回 ${clock(sec)}${!before.best || sec > before.best.sec ? "（最高記録）" : `（最高 ${clock(before.best.sec)}）`}` : "";
+    const lines = [
+      cleared ? `生存 ${clock(sec)} / ${clock(RUN_SECONDS)}` : `${cause ? `${cause}に倒された` : "倒された"}（${clock(sec)} / ${clock(RUN_SECONDS)}）`,
+      `Lv ${this.level} ／ 撃破 ${this.kills}`,
+      `ボス：${bosses}`,
+      ...(prev ? [prev] : []),
+    ];
+    showResult(cleared, lines, weaponStats, () => this.scene.restart());
   }
 
   private draw(): void {
@@ -680,6 +697,15 @@ export class GameScene extends Phaser.Scene {
     this.glyphs.end();
 
   }
+}
+
+// 最初の入力画面の説明。2回目からは前回の結果を添える（次に試すことを考えやすいように）
+function firstLead(): string {
+  const base = "敵の群れから5分生き延びよう。あなたの言葉が最初の武器になります（どんな言葉でも）";
+  const { last } = loadRecords();
+  if (!last) return base;
+  const how = last.cleared ? "クリア" : `${last.cause ? `${last.cause}に倒された` : "倒された"}`;
+  return `${base}\n前回：${clock(last.sec)} ${how}${last.best ? `／一番効いた武器：${last.best}` : ""}`;
 }
 
 const AREA_NAME: Record<Biome, string> = {

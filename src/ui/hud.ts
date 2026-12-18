@@ -68,9 +68,21 @@ export interface WeaponStat {
   kills: number;
 }
 
-export function showResult(cleared: boolean, detail: string, weapons: WeaponStat[], onRetry: () => void): void {
+export function showResult(cleared: boolean, lines: string[], weapons: WeaponStat[], onRetry: () => void): void {
+  // 遊んでいる間の通知・案内は結果の上に残さない
+  clearTimeout(toastTimer);
+  clearTimeout(hintTimer);
+  $("toast").classList.add("hidden");
+  document.getElementById("hint")?.classList.add("hidden");
   $("result-title").textContent = cleared ? "クリア！" : "ゲームオーバー";
-  $("result-detail").textContent = detail;
+  const detail = $("result-detail");
+  detail.replaceChildren(...lines.map((t, i) => {
+    const d = document.createElement("div");
+    d.textContent = t;
+    if (i === 0) d.className = "lead";
+    return d;
+  }));
+  const total = weapons.reduce((s, w) => s + w.damage, 0) || 1;
   // 武器ごとの成績（与ダメージの多い順）
   const rows = [...weapons].sort((a, b) => b.damage - a.damage).map((w) => {
     const tr = document.createElement("tr");
@@ -84,6 +96,7 @@ export function showResult(cleared: boolean, detail: string, weapons: WeaponStat
       td(`${w.name} Lv${w.level}`),
       td(rankStars(w.rank), `rank-${w.rank}`),
       td(Math.round(w.damage).toLocaleString("ja-JP"), "num"),
+      td(`${Math.round((w.damage / total) * 100)}%`, "num"),
       td(String(w.kills), "num"),
     );
     return tr;
