@@ -95,8 +95,9 @@ html, body {
 .panel .status { margin: 14px 0 8px; color: #cfd6ff; }
 .panel button.secondary { background: #3a3f52; font-size: 13px; padding: 6px 14px; }
 
+/* 右下の開発用ボタン。並べて置き、速度ボタンは入力画面の上からでも押せるよう最前面にする */
+#dev-bar { position: fixed; right: 12px; bottom: max(12px, env(safe-area-inset-bottom, 0px)); display: flex; gap: 6px; z-index: 30; }
 .dev-button {
-  position: fixed; right: 12px; bottom: 12px;
   padding: 6px 12px; font-size: 12px; font-family: inherit;
   color: #ccd; background: #2a2f3d; border: 1px solid #445; border-radius: 4px; cursor: pointer;
 }
@@ -108,8 +109,6 @@ html, body {
 #bias-table th, #bias-table td { padding: 4px 6px; border-bottom: 1px solid #334; text-align: left; white-space: nowrap; }
 #bias-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 #bias-table tr.mismatch td { color: #ffb366; }
-#log-open { right: 104px; }
-#speed-toggle { right: 186px; }
 #result-weapons { width: 100%; margin: 4px 0 16px; border-collapse: collapse; font-size: 13px; text-align: left; }
 #result-weapons th, #result-weapons td { padding: 4px 6px; border-bottom: 1px solid #334; white-space: nowrap; }
 #result-weapons td:first-child { white-space: normal; }
@@ -127,7 +126,6 @@ html, body {
 #game { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 html, body { overscroll-behavior: none; }
 #hud { top: max(12px, env(safe-area-inset-top, 0px)); }
-.dev-button { bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
 .stick-base {
   position: fixed; width: 96px; height: 96px; margin: -48px 0 0 -48px;
   border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06);
@@ -158,9 +156,10 @@ html, body { overscroll-behavior: none; }
   .panel button { min-height: 44px; font-size: 16px; }
   #hud { font-size: 14px; }
   /* 親指で操作する下側から、開発用のボタンを右上に移す */
-  .dev-button { bottom: auto; top: calc(max(12px, env(safe-area-inset-top, 0px)) + 64px); padding: 4px 8px; font-size: 11px; }
-  #log-open { right: 84px; }
-  #speed-toggle { right: 152px; }
+  #dev-bar { bottom: auto; top: calc(max(12px, env(safe-area-inset-top, 0px)) + 64px); }
+  .dev-button { min-height: 36px; padding: 4px 10px; font-size: 12px; }
+  /* 開発用ボタンの列の下から画面を出す（ボタンが画面の題名に重ならないように） */
+  .modal { padding-top: calc(max(12px, env(safe-area-inset-top, 0px)) + 108px); }
 }
 
 /* 覚醒画面 */
@@ -207,3 +206,4 @@ html, body { overscroll-behavior: none; }
 }
 #toast .warn { color: #ff8a8a; font-weight: 700; margin-top: 4px; }
 .upgrade-list button .detail { display: block; font-size: 12px; color: #b9c4e6; margin-top: 2px; }
+.panel h2 small.paused { font-size: 13px; font-weight: 400; color: #9aa3c0; }

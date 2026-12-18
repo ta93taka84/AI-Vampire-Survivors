@@ -69,15 +69,21 @@ export function setupWeaponLogPanel(): void {
     }
   };
 
+  const close = () => {
+    if (modal.classList.contains("hidden")) return;
+    modal.classList.add("hidden");
+    window.removeEventListener("keydown", onEsc);
+    uiPause.pop();
+  };
+  const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
   $("log-open").addEventListener("click", () => {
     if (!modal.classList.contains("hidden")) return;
     uiPause.push();
     modal.classList.remove("hidden");
+    window.addEventListener("keydown", onEsc);
     void load();
   });
   $("log-reload").addEventListener("click", () => void load());
-  $("log-close").addEventListener("click", () => {
-    modal.classList.add("hidden");
-    uiPause.pop();
-  });
+  $("log-close").addEventListener("click", close);
+  modal.addEventListener("click", (e) => { if (e.target === modal) close(); }); // 背景のクリックでも閉じる
 }

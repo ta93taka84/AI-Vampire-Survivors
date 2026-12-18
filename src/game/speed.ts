@@ -13,6 +13,9 @@ export function setupSpeedButton(button: HTMLButtonElement): void {
     index = (index + 1) % SPEEDS.length;
     render();
     button.blur(); // フォーカスが残ると Enter/Space で押されてしまう
+    // 入力画面の上から押したときは、入力欄に戻す（続けて打てるように）
+    const input = document.getElementById("levelup-input") as HTMLInputElement | null;
+    if (input && !document.getElementById("levelup")?.classList.contains("hidden")) input.focus();
   });
   render();
 }

@@ -40,18 +40,29 @@ export function setupBiasPanel(): void {
   const summary = $("bias-summary");
   let ctl: AbortController | null = null;
 
-  $("bias-open").addEventListener("click", () => {
+  const close = () => {
+    if (modal.classList.contains("hidden")) return;
+    ctl?.abort();
+    modal.classList.add("hidden");
+    window.removeEventListener("keydown", onEsc);
+    uiPause.pop();
+  };
+  const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+  $("bias-open").addEventListener("click", async () => {
     if (!modal.classList.contains("hidden")) return;
     uiPause.push();
     modal.classList.remove("hidden");
+    window.addEventListener("keydown", onEsc);
+    // 使えないときは、押す前に理由を出す
+    const deps = await getGeneratorDeps();
+    run.disabled = !deps.sample;
+    if (!deps.sample) status.textContent = "Claude に接続できないため使えません（モック、または claude.ai の外で開いています）。";
   });
-  $("bias-close").addEventListener("click", () => {
-    ctl?.abort();
-    modal.classList.add("hidden");
-    uiPause.pop();
-  });
+  $("bias-close").addEventListener("click", close);
+  modal.addEventListener("click", (e) => { if (e.target === modal) close(); }); // 背景のクリックでも閉じる
 
   run.addEventListener("click", async () => {
+    run.blur(); // フォーカスが残ると Enter で再実行される
     run.disabled = true;
     tbody.replaceChildren();
     summary.textContent = "";

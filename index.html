@@ -66,15 +66,18 @@
 
     <div id="toast" class="hidden"></div>
 
-    <button id="speed-toggle" class="dev-button">速度 ×1</button>
-    <button id="log-open" class="dev-button">武器ログ</button>
+    <div id="dev-bar">
+      <button id="speed-toggle" class="dev-button">速度 ×1</button>
+      <button id="log-open" class="dev-button">武器ログ</button>
+      <button id="bias-open" class="dev-button">日英テスト</button>
+    </div>
     <div id="log" class="modal hidden">
       <div class="panel wide">
-        <h2>武器ログ</h2>
+        <h2>武器ログ <small class="paused">（ゲーム一時停止中）</small></h2>
         <p>共有DBに保存された武器（Claude が作った武器。代替・モックの武器は保存されません）の一覧です。新しい順に最大500件。段階（0〜1）は言葉の強さ（1〜5）と運の半々で、ランクは段階を5等分した★1〜★5です。ゲームでは読むたびにコードを試しの戦闘で測り直します。</p>
         <div class="bias-actions">
           <button id="log-reload">再読み込み</button>
-          <button id="log-close" class="secondary">閉じる</button>
+          <button id="log-close" class="secondary">閉じる（Esc）</button>
         </div>
         <p id="log-status" class="status"></p>
         <p id="log-summary"></p>
@@ -87,14 +90,13 @@
       </div>
     </div>
 
-    <button id="bias-open" class="dev-button">日英テスト</button>
     <div id="bias" class="modal hidden">
       <div class="panel wide">
-        <h2>日英バイアステスト</h2>
+        <h2>日英バイアステスト <small class="paused">（ゲーム一時停止中）</small></h2>
         <p>同じ意味の日本語と英語の10組で武器を作り、言葉の強さ（might）の差を比べます。Claude を20回（作り直しがあればその分多く）呼びます。キャッシュは使いません。</p>
         <div class="bias-actions">
           <button id="bias-run">実行</button>
-          <button id="bias-close" class="secondary">閉じる</button>
+          <button id="bias-close" class="secondary">閉じる（Esc）</button>
         </div>
         <p id="bias-status" class="status"></p>
         <div class="scroll">
