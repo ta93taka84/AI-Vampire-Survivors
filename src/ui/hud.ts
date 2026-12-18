@@ -69,6 +69,20 @@ export interface WeaponStat {
   kills: number;
 }
 
+// 強さの欄。小さい画面では CSS で「★4」の短い表記に切り替える
+function rankCell(rank: number): HTMLTableCellElement {
+  const c = document.createElement("td");
+  c.className = `rank-${rank}`;
+  const long = document.createElement("span");
+  long.className = "rank-long";
+  long.textContent = rankStars(rank);
+  const short = document.createElement("span");
+  short.className = "rank-short";
+  short.textContent = `★${rank}`;
+  c.append(long, short);
+  return c;
+}
+
 export function showResult(cleared: boolean, lines: string[], weapons: WeaponStat[], onRetry: () => void): void {
   // 遊んでいる間の通知・案内は結果の上に残さない
   clearTimeout(toastTimer);
@@ -95,7 +109,7 @@ export function showResult(cleared: boolean, lines: string[], weapons: WeaponSta
     };
     tr.append(
       td(`${w.name} Lv${w.level}`),
-      td(rankStars(w.rank), `rank-${w.rank}`),
+      rankCell(w.rank),
       td(Math.round(w.damage).toLocaleString("ja-JP"), "num"),
       td(`${Math.round((w.damage / total) * 100)}%`, "num"),
       td(String(w.kills), "num"),

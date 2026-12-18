@@ -447,7 +447,7 @@ export class GameScene extends Phaser.Scene {
       this.bossKills += 1;
       this.killedBosses.push(e.boss);
       this.lastBossKill = this.elapsed;
-      showAreaName(`${e.boss}を倒した　HP +${RECOVERY.bossKill}`, true);
+      showAreaName(`${e.boss}を倒した\nHP\u00a0+${RECOVERY.bossKill}`, true);
       if (!REDUCED_MOTION) this.cameras.main.flash(200, 255, 230, 160);
     }
     return true;
@@ -515,7 +515,7 @@ export class GameScene extends Phaser.Scene {
         const detail = `威力 ${now.damage.toFixed(1)}→${next.damage.toFixed(1)} ／ 間隔 ${now.cooldown.toFixed(2)}→${next.cooldown.toFixed(2)}秒`;
         // どの武器が効いているか分かるよう、これまでの与ダメージの割合も出す
         const share = total > 0 ? Math.round(((this.stats.get(w)?.damage ?? 0) / total) * 100) : 0;
-        const d = `${detail} ／ これまでの与ダメージの${share}%`;
+        const d = `${detail} ／ 与ダメージ\u00a0${share}%`;
         return { name: w.spec.name, level: w.level, detail: w.level + 1 >= MAX_LEVEL ? `${d}・覚醒：威力+${Math.round((AWAKEN_BONUS.damage - 1) * 100)}%、名前と動きが変わる` : d };
       });
 
@@ -612,8 +612,8 @@ export class GameScene extends Phaser.Scene {
     const alive = this.enemies.find((e) => e.boss && !e.dead);
     const bosses = BOSSES.map((b, i) => {
       if (this.killedBosses.includes(b.name)) return `${b.name}✓`;
-      if (alive?.boss === b.name) return `${b.name} 残り${Math.ceil((alive.hp / alive.maxHp) * 100)}%`;
-      return i < this.nextBoss ? b.name : `${b.name} —`;
+      if (alive?.boss === b.name) return `${b.name}\u00a0残り${Math.ceil((alive.hp / alive.maxHp) * 100)}%`;
+      return i < this.nextBoss ? b.name : `${b.name}\u00a0—`;
     }).join("　");
     const weaponStats = this.weapons.map((w) => ({
       name: `${w.awakened ? "★" : ""}${w.spec.name}`, rank: w.rank, level: w.level,
@@ -623,7 +623,7 @@ export class GameScene extends Phaser.Scene {
     const before = saveRecord({ sec, cleared, cause, best: top });
     const prev = before.last ? `前回 ${clock(before.last.sec)} → 今回 ${clock(sec)}${!before.best || sec > before.best.sec ? "（最高記録）" : `（最高 ${clock(before.best.sec)}）`}` : "";
     const lines = [
-      cleared ? `生存 ${clock(sec)} / ${clock(RUN_SECONDS)}` : `${cause ? `${cause}に倒された` : "倒された"}（${clock(sec)} / ${clock(RUN_SECONDS)}）`,
+      cleared ? `生存 ${clock(sec)} / ${clock(RUN_SECONDS)}` : `${cause ? `${cause}に倒された` : "倒された"}（${clock(sec)}\u00a0/\u00a0${clock(RUN_SECONDS)}）`,
       `Lv ${this.level} ／ 撃破 ${this.kills}`,
       `ボス：${bosses}`,
       ...(prev ? [prev] : []),

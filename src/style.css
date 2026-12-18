@@ -116,6 +116,7 @@ html, body {
 #result-weapons td.num { text-align: right; font-variant-numeric: tabular-nums; }
 #result-weapons .rank-4 { color: #d2a8ff; }
 #result-weapons .rank-5 { color: #ffd36b; }
+#result-weapons .rank-short { display: none; }
 #speed-toggle.active { color: #1a1d26; background: #ffd36b; border-color: #ffd36b; font-weight: 700; }
 #log-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 #log-table th, #log-table td { padding: 4px 6px; border-bottom: 1px solid #334; text-align: left; white-space: nowrap; }
@@ -198,7 +199,7 @@ html, body { overscroll-behavior: none; }
 #area-name {
   position: fixed; left: 0; right: 0; top: 28%;
   text-align: center; pointer-events: none;
-  font-size: clamp(22px, 5vw, 34px); font-weight: 700; letter-spacing: 0.25em;
+  font-size: clamp(22px, 5vw, 34px); font-weight: 700; letter-spacing: 0.25em; white-space: pre-line;
   color: #f1e6c8; text-shadow: 0 2px 6px rgba(0,0,0,0.85), 0 0 18px rgba(0,0,0,0.6);
   opacity: 0; transform: translateY(6px);
 }
@@ -223,7 +224,26 @@ html, body { overscroll-behavior: none; }
 .panel h2 small.paused { font-size: 13px; font-weight: 400; color: #9aa3c0; }
 
 /* 結果画面の成績は行ごとに（途中で折り返さないように）。1行目（死因・生存時間）を強調 */
-#result-detail div { margin: 2px 0; }
+#result-detail div { margin: 2px 0; word-break: keep-all; overflow-wrap: anywhere; }
 #result-detail .lead { font-weight: 700; font-size: 1.1em; color: #ffe0c8; }
 /* 2回目からの最初の入力画面は、前回の結果を2行目に出す */
 #levelup-lead { white-space: pre-line; }
+
+/* 小さい画面（幅360px以下）：結果の表を詰める・開発用ボタンを左下に縦並び（武器一覧を隠さない） */
+@media (max-width: 360px) {
+  #result-weapons th, #result-weapons td { padding: 4px 3px; }
+  #result-weapons td:first-child { min-width: 6em; }
+  #result-weapons .rank-long { display: none; }
+  #result-weapons .rank-short { display: inline; }
+  #dev-bar { top: auto; right: auto; left: max(8px, env(safe-area-inset-left, 0px)); bottom: max(8px, env(safe-area-inset-bottom, 0px)); flex-direction: column; }
+  .modal { padding-top: max(12px, env(safe-area-inset-top, 0px)); }
+}
+/* 指の端末：通知は右に寄せ、左上の武器一覧を隠さない */
+@media (pointer: coarse) {
+  #toast { left: auto; right: 12px; transform: none; width: min(230px, 60vw); }
+}
+/* 横向き・高さが低い：強化ボタンを詰めて入力欄まで画面に収める */
+@media (pointer: coarse) and (max-height: 500px) {
+  #levelup-upgrades button { padding: 6px 12px; }
+  #levelup-upgrades .detail { font-size: 11px; }
+}
