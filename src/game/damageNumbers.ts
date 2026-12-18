@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { setTextQuiet } from "./glyphs";
 
 // 敵に当たったときのダメージ表示。
 const MAX_ACTIVE = 30;
@@ -39,9 +40,11 @@ export class DamageNumbers {
     }
     const size = sizeOf(amount);
     // 書式をまとめて変えてから文字を1回だけ描き直す（1回ずつ変えると、そのたびに描き直しが走る）
-    text.setStyle({ color: awakened ? "#ffd36b" : "#ffffff", fontSize: `${size}px`, fontStyle: size >= 18 || awakened ? "bold" : "normal" });
-    text.setText(String(Math.round(amount)))
-      .setPosition(x + (Math.random() - 0.5) * 10, y - 12).setAlpha(1).setVisible(true);
+    // （setStyle・setText はそれぞれ描き直すので、書式は描き直さずに変え、最後に1回だけ描く）
+    text.style.setStyle({ color: awakened ? "#ffd36b" : "#ffffff", fontSize: `${size}px`, fontStyle: size >= 18 || awakened ? "bold" : "normal" }, false, false);
+    setTextQuiet(text, String(Math.round(amount)));
+    text.style.update(true); // 文字の大きさを測り直して1回だけ描く
+    text.setPosition(x + (Math.random() - 0.5) * 10, y - 12).setAlpha(1).setVisible(true);
     this.active.push({ text, age: 0, y0: text.y });
   }
 

@@ -31,6 +31,10 @@ function viewZoom(w: number, h: number): number {
 
 export class GameScene extends Phaser.Scene {
   private g!: Phaser.GameObjects.Graphics;
+  private warnG!: Phaser.GameObjects.Graphics; // ボスの突進の予告（武器の場より上に描く）
+  private slowTime = 0; // 重い端末を見分ける：フレームの平均を測る残り時間
+  private slowSum = 0;
+  private slowN = 0;
 
   private player = { x: 0, y: 0, hp: PLAYER.maxHp };
   private healBudget = EFFECTS.healCapPerSec; // 回復の上限（毎秒この量まで貯まり、回復で減る）
@@ -134,6 +138,10 @@ export class GameScene extends Phaser.Scene {
     this.moving = false;
     this.facingLeft = false;
     this.g = this.add.graphics();
+    this.warnG = this.add.graphics().setDepth(5);
+    this.slowTime = 2;
+    this.slowSum = 0;
+    this.slowN = 0;
     this.cameras.main.centerOn(0, 0);
     // 画面全体を少し暗く、彩度を落として重厚な色味にする（WebGL のときだけ。Canvas では素の色のまま）
     const grade = this.cameras.main.postFX?.addColorMatrix();
@@ -144,6 +152,7 @@ export class GameScene extends Phaser.Scene {
   update(_time: number, deltaMs: number): void {
     // タブ復帰時などの大きな delta で敵がワープしないよう上限を設ける
     const dt = Math.min(deltaMs / 1000, 0.05);
+    this.watchSlow(deltaMs);
 
     // テスト用の速度倍率ぶんステップを進める。レベルアップや終了で止まったらそこでやめる
     for (let i = 0; i < gameSpeed(); i++) {
@@ -259,6 +268,18 @@ export class GameScene extends Phaser.Scene {
     return null;
   }
 
+  // 遊び始めの2秒（一時停止中は数えない）のフレームの平均が 33ms を超える端末では、画面全体の色調の効果を外す（塗りの3割を占める）
+  private watchSlow(deltaMs: number): void {
+    if (this.slowTime <= 0 || this.paused || uiPause.active || deltaMs > 250) return;
+    this.slowTime -= deltaMs / 1000;
+    this.slowSum += deltaMs;
+    this.slowN += 1;
+    if (this.slowTime <= 0 && this.slowSum / this.slowN > 33) {
+      this.cameras.main.postFX?.clear();
+      console.info("[perf] 重い端末のため色調の効果を外した", Math.round(this.slowSum / this.slowN), "ms");
+    }
+  }
+
   // ボスは歩く→止まって狙う（赤い線）→まっすぐ走る、を繰り返す。止める状態が付いている間は走らない
   private moveBoss(e: Enemy, dt: number, chase: number): void {
     const c = this.charge;
@@ -267,8 +288,10 @@ export class GameScene extends Phaser.Scene {
     const stopped = e.marks.some((m) => m.kind === "stop");
     if (c.state === "walk") {
       moveEnemy(e, p, dt, e.speed * chase);
-      if (c.t >= BOSS_CHARGE.every && !stopped) {
-        const d = Math.hypot(p.x - e.x, p.y - e.y) || 1;
+      const d = Math.hypot(p.x - e.x, p.y - e.y) || 1;
+      const reach = e.speed * BOSS_CHARGE.speedMul * BOSS_CHARGE.dash + e.radius;
+      // 届かない遠くからは予告しない（届く距離の1.3倍まで近づいたら狙う）
+      if (c.t >= BOSS_CHARGE.every && !stopped && d <= reach * 1.3) {
         this.charge = { state: "wind", t: 0, dx: (p.x - e.x) / d, dy: (p.y - e.y) / d };
       }
     } else if (c.state === "wind") {
@@ -622,12 +645,18 @@ export class GameScene extends Phaser.Scene {
 
     // ボスが画面の外にいるときは、画面の端にボスの向きを示す矢印を出す
     const boss = this.enemies.find((e) => e.boss && !e.dead);
+    const wg = this.warnG;
+    wg.clear();
     if (boss && this.charge.state === "wind") {
-      // 突進の向きと届く所を赤い線で知らせる（だんだん濃く）
+      // 突進の向きと当たる帯を赤い帯で知らせる（だんだん濃く）。幅は実際に当たる幅（ボスと主人公の半径の和の2倍）
       const len = boss.speed * BOSS_CHARGE.speedMul * BOSS_CHARGE.dash + boss.radius;
       const k = Math.min(1, this.charge.t / BOSS_CHARGE.windup);
-      g.lineStyle(boss.radius * 1.6, 0xff3020, 0.12 + 0.25 * k);
-      g.lineBetween(boss.x, boss.y, boss.x + this.charge.dx * len, boss.y + this.charge.dy * len);
+      const ex = boss.x + this.charge.dx * len;
+      const ey = boss.y + this.charge.dy * len;
+      wg.lineStyle(2 * (boss.radius + PLAYER.radius), 0xff3020, 0.3 + 0.25 * k);
+      wg.lineBetween(boss.x, boss.y, ex, ey);
+      wg.lineStyle(2 / cam.zoom, 0xffffff, 0.5 + 0.4 * k);
+      wg.lineBetween(boss.x, boss.y, ex, ey);
     }
     if (boss) {
       const v = { x: this.player.x - vw / 2, y: this.player.y - vh / 2, right: this.player.x + vw / 2, bottom: this.player.y + vh / 2 };
