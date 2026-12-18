@@ -125,6 +125,12 @@ async function generateAwakeningCore(
       retry = { code: "", error: "JSON の項目が足りない・形が違う（name, effect, code が必要）" };
       continue;
     }
+    // 名前だけ変わってコードが元のまま（または空白だけの違い）なら、1回だけ作り直してもらう
+    const squash = (c: string) => c.replace(/\s+/g, "");
+    if (attempt === 0 && squash(awakening.code) === squash(w.spec.code)) {
+      retry = { code: "", error: "コードが元と同じ。元の動きを残したまま、新しい動きを1つ足したコード全体を返す" };
+      continue;
+    }
     const weapon = applyAwakening(w, awakening);
     if (!weapon) {
       const r = forge({ ...w.spec, code: awakening.code }, w.spec.tier);

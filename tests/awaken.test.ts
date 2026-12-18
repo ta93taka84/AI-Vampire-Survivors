@@ -59,6 +59,14 @@ describe("覚醒", () => {
     expect(r.weapon.spec.name).toBe("真・炎の鞭");
   });
 
+  it("コードが元のまま（名前だけ変わる）なら1回作り直してもらう", async () => {
+    const f = fake((n) => (n === 1 ? { ...good, code: whip.spec.code + "\n" } : good));
+    const r = await generateAwakening(whip, { sample: f.sample, store: new MemoryStore() });
+    expect(f.calls()).toBe(2);
+    expect(f.prompts[1]).toContain("コードが元と同じ");
+    expect(r.weapon.spec.code).toBe(EVOLVED);
+  });
+
   it("不適切判定では元の名前から作った決まった名前にする", async () => {
     const { sample } = fake(() => ({ ...good, inappropriate: true, name: "ひどい名前" }));
     const r = await generateAwakening(whip, { sample, store: new MemoryStore() });

@@ -7,19 +7,20 @@ export const CODE_TARGET = 1000;
 export const SCRIPT_GUIDE = `Weapon = small JS program (ES2020, no imports/async/timers/DOM). Keep it SHORT: aim under ${CODE_TARGET} chars, hard max ${LIMITS.codeChars}.
 Hooks on predefined \`weapon\` (at least one): fire(g) every g.cooldown s; tick(g) 10/s; hit(g,enemy); kill(g,enemy); hurt(g,amount).
 Top-level var persists. Math.random ok.
-g (read-only): player{x,y,hp,maxHp,moving,dirX,dirY} time level(1-8) cooldown awakened mine(live objects)
+g (read-only): player{x,y,hp,maxHp,moving,dirX,dirY} time level(1-8) cooldown awakened mine(number of my live shots+fields)
   enemies(n) -> up to 8 nearest {id,x,y,hp,maxHp,dist,boss,marks:{name:stacks}} (marks from any weapon). May be empty.
 Commands (values clamped; damage is a multiplier 0-5, rescaled by the game):
   shot({x,y,angle|toward:id,speed 0-900,motion,radius 2-60,life 0.1-8,pierce 0-10,damage,shape:"dot"|"ring"|"streak"|"glyph",glyph,color,rehit 0.2-2,orbitRadius 20-250,spin -12..12,turn 0-10,mark,burst:{radius 10-160,damage,mark}})
     motion: straight|homing|orbit(around player)|boomerang|spiral|fall(drops then bursts)|still. x,y default player; no angle/toward = nearest enemy.
   field({x,y,follow,radius 10-220,life 0.1-10,damage/s,color,mark})  no x,y = follows player
   line({x1,y1,angle|toward|x2,y2,length 20-600,width 2-40,damage,color,mark})  instant beam
-  burst({x,y,radius 10-160,damage,color,mark})
+  burst({x,y,radius 10-160,damage,color,mark})  burst and fx REQUIRE x,y (dropped otherwise). Angles and spin are radians.
   mark(id,{kind,name,seconds 0.1-5,power,stacks 1-10,x,y}) kind: stop|slow(0-1)|pull(to x,y)|push|flee|dot(0-3/s per stack)|weak(0-1)|tag. Same name+kind stacks. Bosses resist stop/pull/push/flee.
+  Give marks a unique name: another weapon's same name only adds stacks/time to the first owner's mark. dot gains up to 4 stacks, weak up to 3; slow/stop don't stack. kill(g,enemy) also fires when an enemy carrying your mark dies.
   heal(n) (all weapons ≤${LIMITS.healPerCall} HP/s)  pay(n) spend player HP (≤${LIMITS.payPerSec}/s) to get stronger
   fx({kind:"ring"|"spark"|"text",x,y,color,text≤4,size 4-80,life 0.1-1}) visual only
 Limits: ${LIMITS.commandsPerCall} commands/call, ${LIMITS.objectsPerWeapon} objects, ~${LIMITS.callMs} ms/call.
-Strength is auto-measured at level 1 and rescaled: make it distinctive, not strong. Don't multiply object counts by g.level or g.time (the game scales damage by level).`;
+Strength is auto-measured at level 1, not awakened, and rescaled: make it distinctive, not strong. Never branch on or multiply by g.level, g.awakened or g.time (the game scales damage by level and awakening).`;
 
 const JSON_RULES = `Text language: the game is Japanese. Any kana/kanji in the player text (kanji-only like "拳" too), or no words at all (emoji, symbols, numbers) -> Japanese. Otherwise the player text's language.`;
 
@@ -58,7 +59,7 @@ Current code (JSON string): ${JSON.stringify(spec.code)}
 
 ${SCRIPT_GUIDE}
 
-Evolve the code: keep what it is and add one surprising new behaviour that grows out of it (new hook, second phase, mark resonance, transformation).
+Evolve the code: keep its hooks and add one surprising new behaviour that grows out of it (new hook, second phase, mark resonance, transformation). Write it unconditionally (the new code IS the awakened form). It may exceed the length target by ~50%.
 The game raises damage by itself.
 
 Reply with ONLY one JSON object:
