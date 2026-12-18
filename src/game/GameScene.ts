@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { BOSS_HIT, BOSSES, EFFECTS, ENEMY, ENEMY_KINDS, PLAYER, RECOVERY, RISK, RUN_SECONDS, SPAWN, VIEW, WEAPON_SLOTS, XP } from "../config";
+import { BOSS_CHARGE, BOSS_HIT, BOSSES, EFFECTS, ENEMY, ENEMY_KINDS, PLAYER, RECOVERY, RISK, RUN_SECONDS, SPAWN, VIEW, WEAPON_SLOTS, XP } from "../config";
 import { showAreaName, showBrokenToast, showStartHint, showMaxLevelToast, showResult, showUpgradeToast, showWeaponToast, updateHud } from "../ui/hud";
 import { showAwakening } from "../ui/awakenModal";
 import { AWAKEN_BONUS, generateAwakening } from "../weapons/awaken";
@@ -54,6 +54,8 @@ export class GameScene extends Phaser.Scene {
   private nextBoss = 0; // 次に出すボスの番号（BOSSES の添字）
   private spawnPause = 0; // ボスが出た直後、通常の敵を湧かせない残り秒数
   private bossHitCd = 0; // ボスに当たったあとの無敵の残り秒数
+  private charge: { state: "walk" | "wind" | "dash"; t: number; dx: number; dy: number } = { state: "walk", t: 0, dx: 0, dy: 0 };
+  private lastBossKill = -999; // 最後にボスを倒した時刻
   private lastHurtBy = ""; // 死因の表示用（最後にダメージを受けた相手）
   private sepGrid = new Map<number, Enemy[]>(); // separateEnemies の近傍表（使い回す）
   private stillTime = 0; // 立ち止まっている秒数
@@ -86,6 +88,8 @@ export class GameScene extends Phaser.Scene {
     this.nextBoss = 0;
     this.spawnPause = 0;
     this.bossHitCd = 0;
+    this.charge = { state: "walk", t: 0, dx: 0, dy: 0 };
+    this.lastBossKill = -999;
     this.lastHurtBy = "";
     this.stillTime = 0;
     this.bossKills = 0;
@@ -196,7 +200,8 @@ export class GameScene extends Phaser.Scene {
     for (const e of this.enemies) {
       stepMarks(e, dt, (en, amount, src) => this.damageEnemy(en, amount * weakness(en), false, src));
       if (e.dead) continue;
-      moveEnemy(e, p, dt, e.speed * chase);
+      if (e.boss) this.moveBoss(e, dt, chase);
+      else moveEnemy(e, p, dt, e.speed * chase);
       e.hitFlash = Math.max(0, e.hitFlash - dt);
       const dx = p.x - e.x;
       const dy = p.y - e.y;
@@ -254,6 +259,29 @@ export class GameScene extends Phaser.Scene {
     return null;
   }
 
+  // ボスは歩く→止まって狙う（赤い線）→まっすぐ走る、を繰り返す。止める状態が付いている間は走らない
+  private moveBoss(e: Enemy, dt: number, chase: number): void {
+    const c = this.charge;
+    const p = this.player;
+    c.t += dt;
+    const stopped = e.marks.some((m) => m.kind === "stop");
+    if (c.state === "walk") {
+      moveEnemy(e, p, dt, e.speed * chase);
+      if (c.t >= BOSS_CHARGE.every && !stopped) {
+        const d = Math.hypot(p.x - e.x, p.y - e.y) || 1;
+        this.charge = { state: "wind", t: 0, dx: (p.x - e.x) / d, dy: (p.y - e.y) / d };
+      }
+    } else if (c.state === "wind") {
+      if (c.t >= BOSS_CHARGE.windup) this.charge = { ...c, state: "dash", t: 0 };
+    } else {
+      if (!stopped) {
+        e.x += c.dx * e.speed * BOSS_CHARGE.speedMul * dt;
+        e.y += c.dy * e.speed * BOSS_CHARGE.speedMul * dt;
+      }
+      if (c.t >= BOSS_CHARGE.dash || stopped) this.charge = { state: "walk", t: 0, dx: 0, dy: 0 };
+    }
+  }
+
   private spawn(dt: number): void {
     const minutes = this.elapsed / 60;
     const baseHp = ENEMY.baseHp + ENEMY.hpPerMinute * minutes + ENEMY.hpPerMinuteSq * minutes * minutes;
@@ -266,11 +294,16 @@ export class GameScene extends Phaser.Scene {
       return { x: this.player.x + Math.cos(a) * r, y: this.player.y + Math.sin(a) * r };
     };
 
-    // ボス：決まった時刻に1体だけ
+    // ボス：決まった時刻に1体だけ。前のボスが生きている間・倒してすぐは出さない（2体が重ならないように）
     const boss = BOSSES[this.nextBoss];
-    if (boss && this.elapsed >= boss.at) {
+    const bossAlive = this.enemies.some((e) => e.boss && !e.dead);
+    if (boss && this.elapsed >= boss.at && !bossAlive && this.elapsed - this.lastBossKill >= BOSS_CHARGE.minGap) {
       this.nextBoss += 1;
-      this.enemies.push(this.makeEnemy(around(), boss.sprite, boss.size, boss.hp, baseSpeed * boss.speed, boss.xp, boss.contactDps, boss.name));
+      this.charge = { state: "walk", t: 0, dx: 0, dy: 0 };
+      // 画面の端のすぐ外に出す（遠すぎると、一騎打ちの時間の半分が歩きになる）
+      const a = Math.random() * Math.PI * 2;
+      const near = { x: this.player.x + Math.cos(a) * r * 0.7, y: this.player.y + Math.sin(a) * r * 0.7 };
+      this.enemies.push(this.makeEnemy(near, boss.sprite, boss.size, boss.hp, baseSpeed * boss.speed, boss.xp, boss.contactDps, boss.name));
       showAreaName(`${boss.name}が現れた`, true);
       this.spawnPause = "pause" in boss ? boss.pause : SPAWN.bossPause; // 最後のドラゴンは長めに一騎打ちにする
     }
@@ -385,6 +418,9 @@ export class GameScene extends Phaser.Scene {
     if (e.boss) {
       this.player.hp = Math.min(PLAYER.maxHp, this.player.hp + RECOVERY.bossKill);
       this.bossKills += 1;
+      this.lastBossKill = this.elapsed;
+      showAreaName(`${e.boss}を倒した　HP +${RECOVERY.bossKill}`, true);
+      this.cameras.main.flash(200, 255, 230, 160);
     }
     return true;
   }
@@ -451,8 +487,8 @@ export class GameScene extends Phaser.Scene {
         const detail = `威力 ${now.damage.toFixed(1)}→${next.damage.toFixed(1)} ／ 間隔 ${now.cooldown.toFixed(2)}→${next.cooldown.toFixed(2)}秒`;
         // どの武器が効いているか分かるよう、これまでの与ダメージの割合も出す
         const share = total > 0 ? Math.round(((this.stats.get(w)?.damage ?? 0) / total) * 100) : 0;
-        const d = `${detail} ／ これまで全体の${share}%`;
-        return { name: w.spec.name, level: w.level, detail: w.level + 1 >= MAX_LEVEL ? `${d}・名前と動きが進化` : d };
+        const d = `${detail} ／ これまでの与ダメージの${share}%`;
+        return { name: w.spec.name, level: w.level, detail: w.level + 1 >= MAX_LEVEL ? `${d}・覚醒：威力+${Math.round((AWAKEN_BONUS.damage - 1) * 100)}%、名前と動きが変わる` : d };
       });
 
       if (this.weapons.length < WEAPON_SLOTS) {
@@ -584,6 +620,13 @@ export class GameScene extends Phaser.Scene {
 
     // ボスが画面の外にいるときは、画面の端にボスの向きを示す矢印を出す
     const boss = this.enemies.find((e) => e.boss && !e.dead);
+    if (boss && this.charge.state === "wind") {
+      // 突進の向きと届く所を赤い線で知らせる（だんだん濃く）
+      const len = boss.speed * BOSS_CHARGE.speedMul * BOSS_CHARGE.dash + boss.radius;
+      const k = Math.min(1, this.charge.t / BOSS_CHARGE.windup);
+      g.lineStyle(boss.radius * 1.6, 0xff3020, 0.12 + 0.25 * k);
+      g.lineBetween(boss.x, boss.y, boss.x + this.charge.dx * len, boss.y + this.charge.dy * len);
+    }
     if (boss) {
       const v = { x: this.player.x - vw / 2, y: this.player.y - vh / 2, right: this.player.x + vw / 2, bottom: this.player.y + vh / 2 };
       const pad = 28 / cam.zoom;

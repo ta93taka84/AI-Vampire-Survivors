@@ -70,8 +70,17 @@ export const RECOVERY = {
 // ボスは触れ続けるあいだ削るのではなく、1回ずつ当たって弾き飛ばす（一瞬で溶けないように）
 export const BOSS_HIT = {
   damageRate: 0.6, // 1回の当たり = contactDps × この値
-  invincible: 0.8, // 当たったあとの無敵時間（秒）
+  invincible: 1.4, // 当たったあとの無敵時間（秒）。短いと弾かれた先でまた当たる
   knockback: 70, // プレイヤーを弾く距離
+};
+
+// ボスの突進。止まって向きを赤い線で知らせてから、まっすぐ走る（逃げ回るだけ・張り付くだけでは済まないように）
+export const BOSS_CHARGE = {
+  every: 6, // 歩く秒数
+  windup: 0.8, // 止まって狙う秒数
+  dash: 1, // 走る秒数
+  speedMul: 4, // 走るときの速さ（普段の何倍か）
+  minGap: 10, // 前のボスを倒してから次のボスが出るまでの最短秒数
 };
 
 export const XP = {
