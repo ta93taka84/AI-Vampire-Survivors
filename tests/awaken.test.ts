@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildAwakenPrompt } from "../src/llm/prompt";
 import type { SampleFn, SampleOptions } from "../src/llm/runtime";
-import { applyAwakening, fallbackAwakening, generateAwakening, validateAwakening } from "../src/weapons/awaken";
+import { applyAwakening, fallbackAwakening, generateAwakening, validateAwakening, withReadableName } from "../src/weapons/awaken";
 import { forge } from "../src/weapons/balance";
 import type { ReadyWeapon } from "../src/weapons/balance";
 import { resetRateLimit, starterWeapon } from "../src/weapons/generator";
@@ -108,6 +108,12 @@ describe("覚醒の応答の形", () => {
   it("description が無くても effect で補う", () => {
     const a = validateAwakening({ name: "真・炎の鞭", effect: "炎の線が二重に走る", code: "weapon.fire=function(g){}" })!;
     expect(a.description).toBe(a.effect);
+  });
+  it("名前が絵文字だけなら「真・元の名前」にする（作り直さない）", () => {
+    const spec = { ...starterWeapon().spec, name: "刃" };
+    const a = { name: "⚔️✨", description: "x", effect: "x", code: "c" };
+    expect(withReadableName(a, spec).name).toBe("真・刃");
+    expect(withReadableName({ ...a, name: "大輪・星花火" }, spec).name).toBe("大輪・星花火");
   });
 });
 

@@ -58,6 +58,11 @@ export function fallbackAwakening(spec: WeaponSpec): Awakening {
     : { name: Array.from(`True ${spec.name}`).slice(0, NAME_MAX).join(""), description: `The awakened ${spec.name}, its hidden power unleashed`, effect: spec.effect, code: spec.code };
 }
 
+// 名前に文字が1つもない（絵文字・記号だけ）なら、代わりの覚醒の名前にする（作り直すと約10秒待たせるため）
+export function withReadableName(a: Awakening, spec: WeaponSpec): Awakening {
+  return /\p{L}/u.test(a.name) ? a : { ...a, name: fallbackAwakening(spec).name };
+}
+
 // 覚醒後の武器。同じ強さの段階で測り直す。通らなければ null
 // コードが同じ（代わりの覚醒）なら測り直さず倍率をそのまま使う。
 // 測っていない武器（最初の武器は倍率 1 で固定）は、元のコードを測った倍率との比を保つ（測り直すと急に何倍にもなるため）
@@ -96,7 +101,8 @@ async function generateAwakeningCore(
   w: ReadyWeapon, deps: { sample: SampleFn | null; store: WeaponStore }, signal?: AbortSignal,
 ): Promise<AwakenResult> {
   const id = cacheId(w.spec);
-  const cached = validateAwakening(await deps.store.getAwaken(id));
+  const saved = validateAwakening(await deps.store.getAwaken(id));
+  const cached = saved && withReadableName(saved, w.spec);
   if (cached) {
     const weapon = applyAwakening(w, cached);
     if (weapon) return { weapon, awakening: cached, source: "cache" };
@@ -120,7 +126,8 @@ async function generateAwakeningCore(
       return fallbackResult(w, "fallback", ans.reason, retry?.error);
     }
     if ((ans.raw as Record<string, unknown> | null)?.inappropriate === true) return fallbackResult(w, "fallback", "inappropriate");
-    const awakening = validateAwakening(ans.raw);
+    const valid = validateAwakening(ans.raw);
+    const awakening = valid && withReadableName(valid, w.spec);
     if (!awakening) {
       retry = { code: "", error: "JSON の項目が足りない・形が違う（name, effect, code が必要）" };
       continue;
