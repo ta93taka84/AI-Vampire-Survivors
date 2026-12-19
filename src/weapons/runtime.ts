@@ -76,7 +76,7 @@ export class Weapon {
   update(dt: number, world: World): void {
     if (!this.core || this.core.broken) return;
     const s = this.levelStats(this.level);
-    this.core.update(dt, world, { cooldown: s.cooldown, unit: s.damage, level: this.level, awakened: this.awakened });
+    this.core.update(dt, world, { cooldown: s.cooldown, unit: s.damage, level: this.level, awakened: this.awakened, tame: this.ready.tame });
   }
 
   notifyKill(e: Enemy, player: Vec): void {

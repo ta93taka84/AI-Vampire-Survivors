@@ -26,6 +26,20 @@ const clean = (v: unknown, max: number): string | null => {
   return s.length === 0 ? null : Array.from(s).slice(0, max).join("");
 };
 const fin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+// 応答の形の小さな揺れは作り直さずに直す（作り直しは約10秒待たせる）：数字の文字列 "1.2" は数に
+const num = (v: unknown): number | null => {
+  if (fin(v)) return v;
+  if (typeof v === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(v)) return Number(v);
+  return null;
+};
+// コード：行の配列はつなぎ、\`\`\`js … \`\`\` の囲みは外す。形が違えば null
+export function normalizeCode(v: unknown): string | null {
+  let c = typeof v === "string" ? v : Array.isArray(v) && v.every((x) => typeof x === "string") ? v.join("\n") : null;
+  if (c === null) return null;
+  const fenced = /^\s*```[a-zA-Z]*\s*\n([\s\S]*?)\n?\s*```\s*$/.exec(c);
+  if (fenced) c = fenced[1];
+  return c.trim() === "" ? null : c;
+}
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export function sanitizeKey(v: string): string {
@@ -42,15 +56,18 @@ export function validateSpec(raw: unknown): WeaponSpec | null {
   const description = clean(r.description, DESCRIPTION_MAX) ?? effect;
   const key = typeof r.key === "string" ? sanitizeKey(r.key) : "";
   if (!name || !description || !effect || !key) return null;
-  if (typeof r.code !== "string" || r.code.trim() === "" || r.code.length > LIMITS.codeChars) return null;
-  if (!fin(r.cooldown) || !fin(r.might)) return null;
+  const code = normalizeCode(r.code);
+  if (code === null || code.length > LIMITS.codeChars) return null;
+  const cooldown = num(r.cooldown);
+  const might = num(r.might);
+  if (cooldown === null || might === null) return null;
   const color = typeof r.color === "string" && /^#[0-9a-fA-F]{6}$/.test(r.color) ? r.color.toLowerCase() : "#ffffff";
   const glyph = typeof r.glyph === "string" ? Array.from(r.glyph.replace(/\s/g, "")).slice(0, GLYPH_MAX).join("") : "";
   const spec: WeaponSpec = {
     key, name, description, effect, color, glyph,
-    cooldown: Math.round(clamp(r.cooldown, LIMITS.minCooldown, LIMITS.maxCooldown) * 100) / 100,
-    might: Math.round(clamp(r.might, 1, 5)),
-    code: r.code,
+    cooldown: Math.round(clamp(cooldown, LIMITS.minCooldown, LIMITS.maxCooldown) * 100) / 100,
+    might: Math.round(clamp(might, 1, 5)),
+    code,
   };
   if (fin(r.tier)) spec.tier = clamp(r.tier, 0, 1);
   return spec;

@@ -26,6 +26,7 @@ export interface Params {
   unit: number; // 基準ダメージ 1 の実数
   level: number;
   awakened: boolean;
+  tame?: number; // 止める・遅くする・弱らせる印の時間と回復の倍率（0〜1、試しの戦闘で強すぎたときだけ 1 未満）
 }
 
 export interface Shot extends Vec {
@@ -158,10 +159,10 @@ export class ScriptCore {
       case "burst": this.doBurst(c.c, w, p); break;
       case "mark": {
         const e = this.byId.get(c.id);
-        if (e) applyMark(e, c.c, p.unit, this.owner, w.player);
+        if (e) applyMark(e, c.c, p.unit, this.owner, w.player, p.tame);
         break;
       }
-      case "heal": w.heal(c.n); break;
+      case "heal": w.heal(c.n * (p.tame ?? 1)); break;
       case "pay": {
         const n = Math.min(c.n, LIMITS.payPerSec - this.paidThisSec);
         if (n > 0) {
@@ -339,7 +340,7 @@ export class ScriptCore {
   // 1回の命中：ダメージ、状態、hit・kill の知らせ
   private strike(e: Enemy, k: number, mark: MarkCmd | undefined, w: World, p: Params, flash = true): void {
     if (e.dead) return;
-    if (mark) applyMark(e, mark, p.unit, this.owner, w.player);
+    if (mark) applyMark(e, mark, p.unit, this.owner, w.player, p.tame);
     const killed = k > 0 ? w.damage(e, k * p.unit, flash, this.owner) : false;
     if (this.box.hooks.has("hit") && this.hitsThisSec < LIMITS.hitsPerSec && this.hits.length < LIMITS.eventsPerCall) {
       this.hitsThisSec += 1;

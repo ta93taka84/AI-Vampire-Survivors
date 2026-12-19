@@ -63,6 +63,14 @@ describe("スキーマ検証", () => {
     expect(s.description).toBe(s.effect);
     expect(buildWeaponPrompt("炎の鞭")).not.toContain('"description"');
   });
+  it("形の小さな揺れは作り直さずに直す（数字の文字列・行の配列・```js の囲み）", () => {
+    const s = validateSpec(reply({ cooldown: "1.5", might: "3", code: "```js\nweapon.fire = function (g) {};\n```" }))!;
+    expect(s.cooldown).toBe(1.5);
+    expect(s.might).toBe(3);
+    expect(s.code).toBe("weapon.fire = function (g) {};");
+    expect(validateSpec(reply({ code: ["weapon.fire = function (g) {", "};"] }))!.code).toBe("weapon.fire = function (g) {\n};");
+    expect(validateSpec(reply({ cooldown: "速い" }))).toBeNull();
+  });
 
   it("コードや効果の説明が無いもの、長すぎるコード、配列や null は弾く", () => {
     expect(validateSpec(reply({ code: "" }))).toBeNull();

@@ -54,7 +54,7 @@ export interface SimReport {
 }
 
 export type Measure =
-  | { ok: true; scale: number; report: SimReport }
+  | { ok: true; scale: number; tame: number; cooldown: number; report: SimReport }
   | { ok: false; error: string; report?: SimReport };
 
 const mulberry = (seed: number) => () => {
@@ -71,7 +71,7 @@ export function targetOf(tier: number): number {
 }
 
 // 1回分の試しの戦闘（unit = 基準ダメージ 1 の実数）
-export function runSim(code: string, cooldown: number, unit: number, seed = 1): SimReport | { error: string } {
+export function runSim(code: string, cooldown: number, unit: number, seed = 1, tame = 1): SimReport | { error: string } {
   const box = ScriptBox.create(code, seed);
   if ("error" in box) return box;
   const rng = mulberry(seed * 7919 + 13);
@@ -172,7 +172,7 @@ export function runSim(code: string, cooldown: number, unit: number, seed = 1): 
       core.onHurt(SIM.hurtAmount);
     }
 
-    core.update(dt, world, { cooldown, unit, level: 1, awakened: false });
+    core.update(dt, world, { cooldown, unit, level: 1, awakened: false, tame });
 
     for (let j = 0; j < enemies.length; j++) {
       const e = enemies[j];
@@ -222,29 +222,68 @@ function countMarks(e: Enemy, p: { x: number; y: number }, dt: number, rep: SimR
   rep.weak += weak * dt * k;
 }
 
-// 強さを測り、目標に合うダメージの倍率を決める
+// 強すぎる印・回復は作り直さず（約10秒待たせる）、印の時間と回復を縮めて合わせる。この倍率まで縮める
+export const TAME_MIN = 0.2;
+const TAME_STEPS = 5;
+// 倍率を一番下げても強すぎる武器は、作り直さず間隔を延ばして合わせる（間隔の上限まで、2倍ずつ）
+const STRETCH = 2;
+
+const controlOf = (r: SimReport) => r.stop + r.move * 0.5;
+
+// 強さを測り、目標に合うダメージの倍率を決める（必要なら印の時間を縮め、間隔を延ばす）
 export function measure(code: string, cooldown: number, tier: number, seed = 1): Measure {
+  let cd = cooldown;
+  let m = measureAt(code, cd, tier, seed);
+  while (!m.ok && "tooStrong" in m && cd < LIMITS.maxCooldown) {
+    cd = Math.min(LIMITS.maxCooldown, Math.round(cd * STRETCH * 100) / 100);
+    m = measureAt(code, cd, tier, seed);
+  }
+  return m.ok ? m : { ok: false, error: m.error, report: m.report };
+}
+
+function measureAt(code: string, cooldown: number, tier: number, seed: number): Measure | { ok: false; error: string; report?: SimReport; tooStrong: true } {
   const target = targetOf(tier);
   const first = runSim(code, cooldown, BASE_DAMAGE, seed);
   if ("error" in first) return { ok: false, error: first.error };
   const bad = problem(first);
   if (bad) return { ok: false, error: bad, report: first };
-  const control = first.stop + first.move * 0.5;
-  if (control > CONTROL_CAP * CONTROL_SLACK) return { ok: false, error: `敵を止める・動かす効果が強すぎる（${Math.round(control)} / 上限 ${CONTROL_CAP}。時間・範囲・回数を減らす）`, report: first };
-  if (first.utility > target * OVERPOWER) return { ok: false, error: "敵を止める・遅くする・回復する効果が強すぎる（時間か範囲を減らす）", report: first };
-  if (first.damage <= 0) {
-    // ダメージのない武器（状態・回復だけ）は倍率が意味を持たない。効き目が目標の 1/4 以上なら合格
-    if (first.utility < target * 0.25) return { ok: false, error: "効き目が小さすぎる（敵に当たらない・状態がほとんど付かない）", report: first };
-    return { ok: true, scale: 1, report: first };
+
+  const tooMuch = (r: SimReport) => controlOf(r) > CONTROL_CAP * CONTROL_SLACK || r.utility > target * OVERPOWER;
+  let tame = 1;
+  let base = first;
+  if (tooMuch(first)) {
+    const weakest = runSim(code, cooldown, BASE_DAMAGE, seed, TAME_MIN);
+    if ("error" in weakest) return { ok: false, error: weakest.error };
+    if (tooMuch(weakest)) {
+      return controlOf(weakest) > CONTROL_CAP * CONTROL_SLACK
+        ? { ok: false, error: `敵を止める・動かす効果が強すぎる（${Math.round(controlOf(first))} / 上限 ${CONTROL_CAP}。時間・範囲・回数を減らす）`, report: first }
+        : { ok: false, error: "敵を止める・遅くする・回復する効果が強すぎる（時間か範囲を減らす）", report: first };
+    }
+    // 合格する一番大きい倍率を対数の幅で二分探索する
+    let lo = TAME_MIN, hi = 1;
+    tame = TAME_MIN;
+    base = weakest;
+    for (let i = 0; i < TAME_STEPS; i++) {
+      const t = Math.sqrt(lo * hi);
+      const r = runSim(code, cooldown, BASE_DAMAGE, seed, t);
+      if ("error" in r) return { ok: false, error: r.error };
+      if (tooMuch(r)) hi = t;
+      else { lo = t; tame = t; base = r; }
+    }
+    tame = round3(tame);
   }
+
+  // ダメージのない武器（状態・回復だけ）は倍率が意味を持たない。弱い武器は弱いまま使う
+  if (base.damage <= 0) return { ok: true, scale: 1, tame, cooldown, report: base };
+
   // 倒す速さで当たり方が変わる（倒した時の効果・敵の湧き）ので、ダメージは倍率にきっちり比例しない。
   // 倍率を対数の幅で二分探索して、目標の ±10% に入れる
   const total = (r: SimReport) => r.damage + r.utility;
   let lo = SCALE_RANGE.min, hi = SCALE_RANGE.max;
-  let scale = clampScale((target - first.utility) / first.damage);
-  let best: { scale: number; report: SimReport; miss: number } = { scale: 1, report: first, miss: Math.abs(total(first) - target) };
+  let scale = clampScale((target - base.utility) / base.damage);
+  let best: { scale: number; report: SimReport; miss: number } = { scale: 1, report: base, miss: Math.abs(total(base) - target) };
   for (let i = 0; i < SEARCH_STEPS; i++) {
-    const r = runSim(code, cooldown, BASE_DAMAGE * scale, seed);
+    const r = runSim(code, cooldown, BASE_DAMAGE * scale, seed, tame);
     if ("error" in r) return { ok: false, error: r.error };
     const bad = problem(r);
     if (bad) return { ok: false, error: bad, report: r };
@@ -257,11 +296,11 @@ export function measure(code: string, cooldown: number, tier: number, seed = 1):
     if (hi / lo < 1.02) break;
     scale = Math.sqrt(lo * hi);
   }
-  // 倍率を一番下げても目標を大きく超えるものは、ゲームで弱められないので不合格（弱すぎる側は弱いまま使う）
-  if (best.scale <= SCALE_RANGE.min && total(best.report) > target * 1.3) {
-    return { ok: false, error: "攻撃の量が多すぎる（数・範囲・頻度を減らす）", report: best.report };
+  // 倍率を一番下げても目標を大きく超えるものは、倍率では弱められない（間隔を延ばして測り直す。弱すぎる側は弱いまま使う）
+  if (best.scale <= SCALE_RANGE.min * 1.1 && total(best.report) > target * 1.3) {
+    return { ok: false, error: "攻撃の量が多すぎる（数・範囲・頻度を減らす）", report: best.report, tooStrong: true };
   }
-  return { ok: true, scale: round3(best.scale), report: best.report };
+  return { ok: true, scale: round3(best.scale), tame, cooldown, report: best.report };
 }
 
 function problem(r: SimReport): string | null {

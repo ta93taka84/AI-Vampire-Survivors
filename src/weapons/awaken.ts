@@ -5,7 +5,7 @@ import type { ReadyWeapon } from "./balance";
 import { askClaude, LLM, takeRateSlot } from "./generator";
 import type { FallbackReason } from "./generator";
 import { fnv1a, hasJapanese, normalizeForCache } from "./mock";
-import { DESCRIPTION_MAX, EFFECT_MAX, NAME_MAX } from "./schema";
+import { DESCRIPTION_MAX, EFFECT_MAX, NAME_MAX, normalizeCode } from "./schema";
 import type { WeaponSpec } from "./schema";
 import { LIMITS } from "./script/api";
 import type { WeaponStore } from "./store";
@@ -47,8 +47,9 @@ export function validateAwakening(raw: unknown): Awakening | null {
   // 応答を短くするため Claude は effect だけ返す。description がなければ effect で補う（古い保存データは両方ある）
   const description = clean(r.description, DESCRIPTION_MAX) ?? effect;
   if (!name || !description || !effect) return null;
-  if (typeof r.code !== "string" || !r.code.trim() || r.code.length > LIMITS.codeChars) return null;
-  return { name, description, effect, code: r.code };
+  const code = normalizeCode(r.code);
+  if (code === null || code.length > LIMITS.codeChars) return null;
+  return { name, description, effect, code };
 }
 
 // 代わりの覚醒。コードはそのまま（ダメージの上乗せだけ）。同じ武器なら毎回同じ結果になる

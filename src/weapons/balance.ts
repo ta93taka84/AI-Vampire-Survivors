@@ -22,6 +22,7 @@ export function rankOf(tier: number): number {
 export interface ReadyWeapon {
   spec: WeaponSpec & { tier: number };
   scale: number;
+  tame?: number; // 印の時間と回復の倍率（試しの戦闘で決める。無ければ 1）
   report?: SimReport; // 試しの戦闘の結果（手書きの最初の武器には無い）
 }
 
@@ -31,7 +32,7 @@ export type ForgeResult = { ok: true; weapon: ReadyWeapon } | { ok: false; error
 export function forge(spec: WeaponSpec, tier: number): ForgeResult {
   const m = measure(spec.code, spec.cooldown, tier, seedOf(spec));
   if (!m.ok) return { ok: false, error: m.error };
-  return { ok: true, weapon: { spec: { ...spec, tier }, scale: m.scale, report: m.report } };
+  return { ok: true, weapon: { spec: { ...spec, tier, cooldown: m.cooldown }, scale: m.scale, ...(m.tame < 1 ? { tame: m.tame } : {}), report: m.report } };
 }
 
 export const seedOf = (spec: WeaponSpec) => fnv1a(spec.key) | 0;

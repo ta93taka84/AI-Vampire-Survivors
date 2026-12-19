@@ -14,11 +14,13 @@ export const MARKS = {
 };
 
 const CONTROL = new Set(["stop", "pull", "push", "flee"]);
+// 試しの戦闘で強すぎた武器は、作り直さずにこの種類の印の時間を縮める（tame）
+const TAMED = new Set(["stop", "pull", "push", "flee", "slow", "weak"]);
 
 // unit: 基準ダメージ 1 の実数（dot の強さに使う）
-export function applyMark(e: Enemy, cmd: MarkCmd, unit: number, source: object | undefined, player: Vec): void {
+export function applyMark(e: Enemy, cmd: MarkCmd, unit: number, source: object | undefined, player: Vec, tame = 1): void {
   if (e.dead) return;
-  const seconds = cmd.seconds * (e.boss && CONTROL.has(cmd.kind) ? MARKS.bossControl : 1);
+  const seconds = cmd.seconds * (e.boss && CONTROL.has(cmd.kind) ? MARKS.bossControl : 1) * (TAMED.has(cmd.kind) ? tame : 1);
   const old = e.marks.find((m) => m.name === cmd.name && m.kind === cmd.kind);
   if (old) {
     old.stacks = Math.min(10, old.stacks + cmd.stacks);

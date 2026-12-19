@@ -164,6 +164,8 @@ async function generateWeaponCore(
     weapon: fallbackWeapon(input, reason === "inappropriate"), source: "fallback", reason, error, retried,
   });
 
+  // 運は1回だけ引く（作り直しのたびに引き直すと、運の悪い段階だけで落ちた武器が運で通るようになり、公平でない）
+  const luck = opts.bypassCache ? 0.5 : (deps.random ?? Math.random)();
   let retry: { code: string; error: string } | undefined;
   const claudeMs: number[] = []; // Claude の応答にかかった時間（1回ごと）。モデルの段階を決める材料として保存する
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -204,8 +206,7 @@ async function generateWeaponCore(
       }
     }
 
-    // 初めての武器だけ運を引き、言葉の分と半々で強さの段階を決める
-    const luck = opts.bypassCache ? 0.5 : (deps.random ?? Math.random)();
+    // 初めての武器だけ運を使い、言葉の分と半々で強さの段階を決める
     const tier = tierOf(parsed.might, luck);
     const r = forge(parsed, tier);
     if (!r.ok) {

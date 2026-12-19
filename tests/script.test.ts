@@ -134,6 +134,19 @@ describe("試しの戦闘と強さの合わせ込み", () => {
     expect(!m.ok && m.error).toMatch(/強すぎる/);
   });
 
+  it("止める効果が上限を少し超えた武器は、作り直さず印の時間を縮めて合格にする", () => {
+    const code = `weapon.fire = function (g) { g.field({ radius: 140, life: 2, damage: 0.6, mark: { kind: "stop", name: "凍", seconds: 3 } }); };`;
+    const m = measure(code, 1.2, 0.5);
+    expect(m.ok, m.ok ? "" : m.error).toBe(true);
+    expect(m.ok && m.tame).toBeLessThan(1);
+    expect(m.ok && m.report.stop + m.report.move * 0.5).toBeLessThanOrEqual(132);
+  });
+
+  it("回復だけの武器も、効き目があれば倍率 1 で合格（弱いまま使う）", () => {
+    const m = measure(`weapon.fire = function (g) { g.heal(2); };`, 1, 1);
+    expect(m.ok && m.scale).toBe(1);
+  });
+
   it("代償（HP を払う）は強さに足される", () => {
     const base = `weapon.fire = function (g) { var es = g.enemies(3); for (var i = 0; i < es.length; i++) g.shot({ toward: es[i].id, speed: 400, pierce: 2, damage: 1 }); };`;
     const paid = base.replace("weapon.fire = function (g) {", "weapon.fire = function (g) { g.pay(3);");
