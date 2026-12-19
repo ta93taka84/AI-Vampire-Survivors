@@ -58,6 +58,18 @@ export class DamageNumbers {
   constructor(private scene: Phaser.Scene) {
     makeDigitFont(scene, FONT.key, false);
     makeDigitFont(scene, FONT.bold, true);
+    // 日本語のフォントの読み込みが後から終わったら、数字の絵を描き直す（先に作ると代わりのフォントのままになる）
+    const fonts = document.fonts;
+    const redraw = () => {
+      for (const [key, bold] of [[FONT.key, false], [FONT.bold, true]] as const) {
+        scene.cache.bitmapFont.remove(key);
+        scene.textures.remove(key);
+        makeDigitFont(scene, key, bold);
+      }
+      for (const t of [...this.pool, ...this.active.map((p) => p.text)]) t.setFont(t.font);
+    };
+    fonts?.addEventListener?.("loadingdone", redraw);
+    scene.events.once("shutdown", () => fonts?.removeEventListener?.("loadingdone", redraw));
   }
 
   add(x: number, y: number, amount: number, awakened = false): void {
