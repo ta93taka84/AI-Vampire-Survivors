@@ -43,7 +43,16 @@ export interface GenerateOptions {
   signal?: AbortSignal; // スキップボタン
   bypassCache?: boolean; // 偏りテスト用：キャッシュを読まず書かず、LLM の素の出力を見る（運は 0.5 に固定）
   noRateLimit?: boolean; // 偏りテスト用（ボタン操作での明示的な実行のみ）
+  onStage?: (stage: GenStage) => void; // 待ちの表示用：いま何をしているか
 }
+
+export type GenStage = "asking" | "measuring" | "retrying";
+
+// 画面を1回描かせてから重い処理に入る（試しの戦闘はスマホで約1秒かかり、その間「生成しています」の表示も止まるため）
+export const yieldFrame = (): Promise<void> => new Promise((r) => {
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => setTimeout(r, 0));
+  else setTimeout(r, 0);
+});
 
 const recentCalls: number[] = [];
 
@@ -179,6 +188,7 @@ async function generateWeaponCore(
   const claudeMs: number[] = []; // Claude の応答にかかった時間（1回ごと）。モデルの段階を決める材料として保存する
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt === 1 && !slot()) return fail("rate_limited", retry?.error, true);
+    opts.onStage?.(attempt === 0 ? "asking" : "retrying");
     const t0 = Date.now();
     const ans = await askClaude(deps.sample, buildWeaponPrompt(input, retry), opts.signal, !opts.bypassCache && attempt === 0);
     claudeMs.push(Date.now() - t0);
@@ -217,6 +227,8 @@ async function generateWeaponCore(
 
     // 初めての武器だけ運を使い、言葉の分と半々で強さの段階を決める
     const tier = tierOf(parsed.might, luck);
+    opts.onStage?.("measuring");
+    await yieldFrame();
     const r = forge(parsed, tier);
     if (!r.ok) {
       retry = { code: parsed.code, error: r.error };

@@ -2,6 +2,7 @@ import { INPUT_LIMIT, WEAPON_SLOTS } from "../config";
 import { MAX_LEVEL } from "../weapons/runtime";
 import { normalizeForCache } from "../weapons/mock";
 import { normalizeInput, weightedLength } from "./inputLimit";
+import type { GenStage } from "../weapons/generator";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -32,8 +33,14 @@ let openedAt = 0;
 
 // レベルアップ画面：言葉から新しい武器を作るか、持っている武器を強化するかを選ぶ。
 // upgrades が空なら強化の欄は出さない。生成中は「待たずに代替武器にする」で中断できる。
+const STAGE_TEXT: Record<GenStage, string> = {
+  asking: "Claude が武器を考えています…",
+  retrying: "作り直しています（1回目が合わなかった）…",
+  measuring: "強さを測っています…",
+};
+
 export function askLevelUp<R>(
-  generate: (word: string, signal: AbortSignal) => Promise<R>,
+  generate: (word: string, signal: AbortSignal, onStage: (stage: GenStage) => void) => Promise<R>,
   upgrades: UpgradeOption[],
   owned: OwnedWeapon[] = [],
   text?: { title: string; lead: string },
@@ -112,12 +119,21 @@ export function askLevelUp<R>(
       busy = true;
       input.disabled = true;
       refresh();
-      status.textContent = "武器を生成しています…";
+      // 待ちの表示：いまの段階と経過秒数（文言が1つだけだと、止まっているのか分からない）
+      let stage: GenStage = "asking";
+      const started = performance.now();
+      const show = () => {
+        const sec = Math.floor((performance.now() - started) / 1000);
+        status.textContent = `${STAGE_TEXT[stage]}${sec >= 2 ? `（${sec}秒）` : ""}`;
+      };
+      show();
       status.classList.remove("hidden");
+      const tick = setInterval(show, 1000);
       // 数秒たっても終わらなければスキップを出す
       const skipTimer = setTimeout(() => skip.classList.remove("hidden"), 3000);
-      const result = await generate(normalizeInput(input.value), ctl.signal);
+      const result = await generate(normalizeInput(input.value), ctl.signal, (s) => { stage = s; show(); });
       clearTimeout(skipTimer);
+      clearInterval(tick);
       close({ kind: "new", result });
     };
 

@@ -92,6 +92,7 @@ export class GameScene extends Phaser.Scene {
     this.weapons = [];
     for (const pre of this.prefetched.values()) pre.ctl.abort(); // やり直し：前の回の先取りは止める
     this.prefetched.clear();
+    this.lastUpgraded = null;
     this.nextEnemyId = 1;
     this.dirX = 0;
     this.dirY = 1;
@@ -549,13 +550,13 @@ export class GameScene extends Phaser.Scene {
       if (this.weapons.length < WEAPON_SLOTS) {
         // 枠が空いていれば、新しい武器を作るか既存の武器を強化するかを選べる
         const choice = await askLevelUp(
-          async (word, signal) => {
+          async (word, signal, onStage) => {
             // 最初の武器は開始直後なので Claude の準備が間に合わないことがある。長めに待つ（スキップで打ち切れる）
             const deps = await Promise.race([
               getGeneratorDeps(first ? 15000 : 3000),
               new Promise<Awaited<ReturnType<typeof getGeneratorDeps>>>((r) => signal.addEventListener("abort", () => void getGeneratorDeps(0).then(r))),
             ]);
-            return generateWeapon(word, deps, { signal });
+            return generateWeapon(word, deps, { signal, onStage });
           },
           upgrades,
           this.weapons.map((w) => ({ name: w.spec.name, maxed: w.maxed })),
@@ -581,7 +582,9 @@ export class GameScene extends Phaser.Scene {
     }
     const before = w.levelStats(w.level);
     w.level += 1;
-    if (w.level === MAX_LEVEL - 1) this.prefetchAwakening(w);
+    // 同じ武器を続けて強化している（1本を育てている）ときは Lv6 から先取りする（Lv7→Lv8 が Claude の応答より速く来るため）
+    if (w.level === MAX_LEVEL - 1 || (w.level === MAX_LEVEL - 2 && this.lastUpgraded === w)) this.prefetchAwakening(w);
+    this.lastUpgraded = w;
     if (w.maxed) await this.awakenWeapon(w, before);
     else showUpgradeToast(w.spec.name, w.level - 1, before, w.levelStats(w.level));
   }
@@ -589,6 +592,7 @@ export class GameScene extends Phaser.Scene {
   // 覚醒の先取り：Lv7 になった時点で覚醒の生成を裏で始め、Lv8 の覚醒画面の待ち（約10秒）をなくす。
   // Lv8 まで上げずに終わると Claude の1回分は使われないまま（作られた覚醒は保存され、同じ武器の次の覚醒で使われる）
   private prefetched = new Map<Weapon, { ctl: AbortController; result: Promise<AwakenResult> }>();
+  private lastUpgraded: Weapon | null = null;
 
   private prefetchAwakening(w: Weapon): void {
     if (w.awakened || this.prefetched.has(w)) return;
