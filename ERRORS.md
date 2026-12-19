@@ -84,3 +84,8 @@
 - 効かなかった方法: 型の宣言どおり BitmapFontData として扱い `{ data, texture, frame }` を自分で包んだ（data.chars が undefined で起動時に例外）
 - 効いた方法: 実際の戻り値 `{ data, frame, texture }` をそのまま cache.bitmapFont.add に渡す（ソース node_modules/phaser/src/gameobjects/bitmaptext/ParseRetroFont.js を読んで確認）
 - 次回覚えておくべきこと: Phaser の型宣言は実装と違うことがある。迷ったら src の JS を読む。設定も "spacing.x" のような点つきの名前で読まれる
+
+## 字（glyph）の Text の使い回し（最適化P4→P5、3回）
+- 効かなかった方法: 字・色・大きさの組ごとに Text を取っておく（P4）。字が毎回変わる武器では Text が増え続け、P4 前より重くなった（平均8ms、最大109ms）。空きの Text を書き直す形にしても、空きに回す境目を120にすると、そこまで新しい Text を作り続けて p95 が10msのまま
+- 効いた方法: 空きに回す境目を24に下げ、大きさが同じときは setStyle をやめて色の代入と setText だけにする（平均2.1〜2.5ms、P4前と同じくらい）
+- 次回覚えておくべきこと: Phaser で Text を新しく作るのが一番重い（テクスチャも1枚増える）。「同じもの」と「毎回違うもの」の両方を必ず測る
