@@ -29,23 +29,40 @@ export class MemoryStore implements WeaponStore {
   async setAwaken(id: string, data: Record<string, unknown>) { this.awakens.set(id, data); }
 }
 
-const READ_TIMEOUT_MS = 3000;
+// 読み込みの待ち。時間切れになったら次からは短く待ち、続けて時間切れなら少しの間は読まない（生成の待ちが毎回数秒ずつ延びないように）
+export const READ = { timeoutMs: 3000, slowTimeoutMs: 800, pauseAfter: 2, pauseMs: 60000 };
 
 // Artifact の共有DBに保存する（全プレイヤー共通）。読めないときはメモリだけで動く。
 // DB の中身は他の人も書けるため、読んだら必ず検証し直す（呼び出し側で forge も通す）。
 export class DbStore implements WeaponStore {
   private mem = new MemoryStore();
-  constructor(private db: Db) {}
+  private timeouts = 0; // 続けて時間切れになった回数
+  private pausedUntil = 0;
+  constructor(private db: Db, private now: () => number = Date.now) {}
 
   private async readRaw(path: string): Promise<Record<string, unknown> | null> {
+    if (this.now() < this.pausedUntil) return null;
+    const wait = this.timeouts > 0 ? READ.slowTimeoutMs : READ.timeoutMs;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const snap = await Promise.race([
         this.db.doc(path).get(),
-        new Promise<null>((r) => setTimeout(() => r(null), READ_TIMEOUT_MS)),
+        new Promise<"timeout">((r) => { timer = setTimeout(() => r("timeout"), wait); }),
       ]);
+      if (snap === "timeout") {
+        this.timeouts += 1;
+        if (this.timeouts >= READ.pauseAfter) {
+          this.pausedUntil = this.now() + READ.pauseMs;
+          this.timeouts = 0;
+        }
+        return null;
+      }
+      this.timeouts = 0;
       return snap && snap.exists ? snap.data() ?? null : null;
     } catch {
       return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
