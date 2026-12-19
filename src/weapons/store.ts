@@ -30,7 +30,7 @@ export class MemoryStore implements WeaponStore {
 }
 
 // 読み込みの待ち。時間切れになったら次からは短く待ち、続けて時間切れなら少しの間は読まない（生成の待ちが毎回数秒ずつ延びないように）
-export const READ = { timeoutMs: 3000, slowTimeoutMs: 800, pauseAfter: 2, pauseMs: 60000 };
+export const READ = { timeoutMs: 3000, slowTimeoutMs: 800, pauseAfter: 2, pauseMs: 60000, keyTimeoutMs: 800, memoMs: 15000 };
 
 // Artifact の共有DBに保存する（全プレイヤー共通）。読めないときはメモリだけで動く。
 // DB の中身は他の人も書けるため、読んだら必ず検証し直す（呼び出し側で forge も通す）。
@@ -40,9 +40,21 @@ export class DbStore implements WeaponStore {
   private pausedUntil = 0;
   constructor(private db: Db, private now: () => number = Date.now) {}
 
-  private async readRaw(path: string): Promise<Record<string, unknown> | null> {
+  // 同じ場所の読み込みは短い間だけ使い回す（入力中の先読みと Enter 後の読み込みを1回にまとめる）
+  private memo = new Map<string, { at: number; p: Promise<Record<string, unknown> | null> }>();
+
+  private readRaw(path: string, maxWait?: number): Promise<Record<string, unknown> | null> {
+    const hit = this.memo.get(path);
+    if (hit && this.now() - hit.at < READ.memoMs) return hit.p;
+    const p = this.readOnce(path, maxWait);
+    this.memo.set(path, { at: this.now(), p });
+    if (this.memo.size > 64) this.memo.delete(this.memo.keys().next().value!);
+    return p;
+  }
+
+  private async readOnce(path: string, maxWait?: number): Promise<Record<string, unknown> | null> {
     if (this.now() < this.pausedUntil) return null;
-    const wait = this.timeouts > 0 ? READ.slowTimeoutMs : READ.timeoutMs;
+    const wait = Math.min(maxWait ?? Infinity, this.timeouts > 0 ? READ.slowTimeoutMs : READ.timeoutMs);
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const snap = await Promise.race([
@@ -66,8 +78,8 @@ export class DbStore implements WeaponStore {
     }
   }
 
-  private async read(path: string): Promise<WeaponSpec | null> {
-    return validateSpec((await this.readRaw(path))?.spec);
+  private async read(path: string, maxWait?: number): Promise<WeaponSpec | null> {
+    return validateSpec((await this.readRaw(path, maxWait))?.spec);
   }
 
   private write(path: string, data: Record<string, unknown>): void {
@@ -87,7 +99,8 @@ export class DbStore implements WeaponStore {
     this.write(`inputs2/i${fnv1a(norm).toString(16)}`, { input: norm, spec: { ...spec } });
   }
   async getKey(key: string) {
-    return (await this.mem.getKey(key)) ?? this.read(`weapons2/${key}`);
+    // Claude の応答の後に読むので短く待つ（同じ意味の武器を揃えるための読み込みで、無くても武器は作れる）
+    return (await this.mem.getKey(key)) ?? this.read(`weapons2/${key}`, READ.keyTimeoutMs);
   }
   async setKey(key: string, spec: WeaponSpec, meta: Record<string, unknown>) {
     await this.mem.setKey(key, spec);

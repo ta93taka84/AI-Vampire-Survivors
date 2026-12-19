@@ -560,6 +560,7 @@ export class GameScene extends Phaser.Scene {
           upgrades,
           this.weapons.map((w) => ({ name: w.spec.name, maxed: w.maxed })),
           first ? { title: "最初の武器", lead: firstLead() } : undefined,
+          (word) => void getGeneratorDeps(0).then((d) => d.store.getInput(normalizeForCache(word))),
         );
         if (choice.kind === "new") await this.addGeneratedWeapon(choice.result);
         else await this.upgradeWeapon(candidates[choice.index]);

@@ -37,6 +37,7 @@ export function askLevelUp<R>(
   upgrades: UpgradeOption[],
   owned: OwnedWeapon[] = [],
   text?: { title: string; lead: string },
+  prefetch?: (word: string) => void, // 入力が止まったら呼ぶ（保存済みの武器を先に読んでおき、Enter 後の待ちを減らす）
 ): Promise<LevelUpChoice<R>> {
   $("levelup-title").textContent = text?.title ?? "レベルアップ！";
   const free = WEAPON_SLOTS - owned.length;
@@ -61,7 +62,10 @@ export function askLevelUp<R>(
     let busy = false;
     let buttons: HTMLButtonElement[] = [];
 
+    let prefetchTimer: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
+      clearTimeout(prefetchTimer);
+      if (prefetch && normalizeInput(input.value)) prefetchTimer = setTimeout(() => prefetch(normalizeInput(input.value)), 250);
       const len = weightedLength(input.value);
       const over = len > INPUT_LIMIT.max;
       const left = INPUT_LIMIT.max - len;
@@ -83,6 +87,7 @@ export function askLevelUp<R>(
     const detach = () => {
       if (detached) return;
       detached = true;
+      clearTimeout(prefetchTimer);
       input.removeEventListener("input", refresh);
       input.removeEventListener("keydown", onKey);
       submit.removeEventListener("click", done);
