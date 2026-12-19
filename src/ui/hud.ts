@@ -25,25 +25,38 @@ function formatTime(sec: number): string {
 
 let lastWeaponsKey = "";
 
+// 値が変わったときだけ書く（毎フレーム書くと画面の配置計算が毎回起きる。2026-12-19 の測定で ×4 の端末で約0.7ms/フレーム）
+const last = new Map<string, string>();
+function put(id: string, kind: "text" | "width" | "left", v: string): void {
+  const k = `${id}:${kind}`;
+  if (last.get(k) === v) return;
+  last.set(k, v);
+  const el = id === ".hp-floor" ? (document.querySelector(id) as HTMLElement) : $(id);
+  if (kind === "text") el.textContent = v;
+  else if (kind === "width") el.style.width = v;
+  else el.style.left = v;
+}
+const pct = (v: number) => `${(Math.round(v * 1000) / 10)}%`; // 0.1% 刻み（細かすぎる変化で書き直さない）
+
 export function updateHud(s: HudState): void {
-  $("hp-bar").style.width = `${(Math.max(0, s.hp) / s.maxHp) * 100}%`;
-  (document.querySelector(".hp-floor") as HTMLElement).style.left = `${s.payFloor * 100}%`;
+  put("hp-bar", "width", pct(Math.max(0, s.hp) / s.maxHp));
+  put(".hp-floor", "left", pct(s.payFloor));
   // HP が少ないときは色だけに頼らず、字でも知らせる
-  $("hp-text").textContent = `${s.hp / s.maxHp < 0.3 ? "⚠ " : ""}HP ${Math.ceil(Math.max(0, s.hp))} / ${s.maxHp}`;
+  put("hp-text", "text", `${s.hp / s.maxHp < 0.3 ? "⚠ " : ""}HP ${Math.ceil(Math.max(0, s.hp))} / ${s.maxHp}`);
   // HP が少ないときは、バーを点滅させ画面の縁を赤くする
   const low = s.hp / s.maxHp < 0.3;
   $("hp-bar").parentElement!.classList.toggle("low", low);
   $("vignette").classList.toggle("danger", low);
-  $("time").textContent = `${formatTime(s.elapsed)} / ${formatTime(s.runSeconds)}`;
-  $("level").textContent = `Lv ${s.level}`;
-  $("xp-bar").style.width = `${Math.min(1, s.xp / s.xpToNext) * 100}%`;
+  put("time", "text", `${formatTime(s.elapsed)} / ${formatTime(s.runSeconds)}`);
+  put("level", "text", `Lv ${s.level}`);
+  put("xp-bar", "width", pct(Math.min(1, s.xp / s.xpToNext)));
 
   // ボスがいる間だけ、名前と HP バーを出す
   const boss = $("boss");
   boss.hidden = !s.boss;
   if (s.boss) {
-    $("boss-name").textContent = s.boss.name;
-    $("boss-bar").style.width = `${(Math.max(0, s.boss.hp) / s.boss.maxHp) * 100}%`;
+    put("boss-name", "text", s.boss.name);
+    put("boss-bar", "width", pct(Math.max(0, s.boss.hp) / s.boss.maxHp));
   }
 
   // 武器一覧は変化したときだけ書き換える

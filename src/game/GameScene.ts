@@ -37,6 +37,7 @@ export class GameScene extends Phaser.Scene {
   private slowTime = 0; // 重い端末を見分ける：フレームの平均を測る残り時間
   private slowSum = 0;
   private slowN = 0;
+  private slowRecheckAt = 0; // 敵と弾が増えた後半にもう一度測る時刻（経過秒。0 は測らない）
 
   private player = { x: 0, y: 0, hp: PLAYER.maxHp };
   private healBudget = EFFECTS.healCapPerSec; // 回復の上限（毎秒この量まで貯まり、回復で減る）
@@ -148,6 +149,7 @@ export class GameScene extends Phaser.Scene {
     this.slowTime = 2;
     this.slowSum = 0;
     this.slowN = 0;
+    this.slowRecheckAt = 150;
     this.cameras.main.centerOn(0, 0);
     // 画面全体を少し暗く、彩度を落として重厚な色味にする（WebGL のときだけ。Canvas では素の色のまま）
     const grade = this.cameras.main.postFX?.addColorMatrix();
@@ -275,7 +277,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   // 遊び始めの2秒（一時停止中は数えない）のフレームの平均が 33ms を超える端末では、画面全体の色調の効果を外す（塗りの3割を占める）
+  // 開始直後は一番軽いので、敵と弾が増えた 2:30 にもう一度2秒測る（後半だけ重くなる端末のため）
   private watchSlow(deltaMs: number): void {
+    if (this.slowTime <= 0 && this.slowRecheckAt > 0 && this.elapsed >= this.slowRecheckAt) {
+      this.slowRecheckAt = 0;
+      if (this.cameras.main.postFX?.list.length) {
+        this.slowTime = 2;
+        this.slowSum = 0;
+        this.slowN = 0;
+      }
+    }
     if (this.slowTime <= 0 || this.paused || uiPause.active || deltaMs > 250) return;
     this.slowTime -= deltaMs / 1000;
     this.slowSum += deltaMs;
@@ -379,8 +390,9 @@ export class GameScene extends Phaser.Scene {
     const cell = ENEMY.radius * 2 * Math.max(...ENEMY_KINDS.map((k) => k.size));
     // 数値のキーで表を使い回す（毎回文字列の表を作るとごみが多く重い）
     const grid = this.sepGrid;
-    if (grid.size > 4000) grid.clear(); // 動き回って空のマスが溜まりすぎたら作り直す
-    for (const list of grid.values()) list.length = 0;
+    // 前の回に使ったマスだけ空にする（動き回って溜まった空のマスを毎回すべて回ると重い。2026-12-19 の測定で後半3千マス超）
+    if (grid.size > this.enemies.length * 4 + 64) grid.clear();
+    else for (const list of grid.values()) list.length = 0;
     const keyOf = (cx: number, cy: number) => (cx + 32768) * 65536 + (cy + 32768);
     for (const e of this.enemies) {
       if (e.boss) continue;
