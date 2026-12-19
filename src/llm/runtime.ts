@@ -41,7 +41,12 @@ function use<T>(name: string): Promise<T | null> {
   // ?mock を付けると Artifact 上でも LLM を使わない
   if (new URLSearchParams(location.search).has("mock")) return Promise.resolve(null);
   if (!window.claude?.use) return Promise.resolve(null);
-  return window.claude.use(name).then((x) => (x ?? null) as T | null, () => null);
+  // use がその場で例外を出す・Promise を返さないときも、ゲームは「無い」として起動する
+  try {
+    return Promise.resolve(window.claude.use(name)).then((x) => (x ?? null) as T | null, () => null);
+  } catch {
+    return Promise.resolve(null);
+  }
 }
 
 // 起動時に一度だけ問い合わせる（解決まで数秒〜数十秒かかることがある）

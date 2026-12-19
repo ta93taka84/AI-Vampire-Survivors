@@ -96,7 +96,16 @@ export async function askClaude(
   signal?.addEventListener("abort", onSkip);
   if (signal?.aborted) ctl.abort(); // 待ち始める前にスキップされていた場合
   try {
-    const raw = await sample.json(prompt, { modelTier: LLM.modelTier, signal: ctl.signal, ...(cache ? {} : { cache: false }) });
+    // 中断の合図（時間切れ・スキップ）に Claude 側が従わなくても、こちらで待つのをやめる（生成画面が閉じなくならないように）
+    const aborted = new Promise<never>((_, reject) => {
+      const stop = () => reject(Object.assign(new Error("cancelled"), { code: "cancelled" }));
+      if (ctl.signal.aborted) stop();
+      else ctl.signal.addEventListener("abort", stop, { once: true });
+    });
+    const raw = await Promise.race([
+      Promise.resolve().then(() => sample.json(prompt, { modelTier: LLM.modelTier, signal: ctl.signal, ...(cache ? {} : { cache: false }) })),
+      aborted,
+    ]);
     return { raw };
   } catch (e) {
     const code = (e as { code?: string })?.code;

@@ -36,8 +36,13 @@ const num = (v: unknown): number | null => {
 export function normalizeCode(v: unknown): string | null {
   let c = typeof v === "string" ? v : Array.isArray(v) && v.every((x) => typeof x === "string") ? v.join("\n") : null;
   if (c === null) return null;
-  const fenced = /^\s*```[a-zA-Z]*\s*\n([\s\S]*?)\n?\s*```\s*$/.exec(c);
-  if (fenced) c = fenced[1];
+  // 長すぎるものは正規表現の前に捨てる（共有DBに置かれた巨大な文字列で画面が固まらないように）
+  if (c.length > LIMITS.codeChars + 64) return null;
+  const t = c.trim();
+  if (t.startsWith("```") && t.endsWith("```") && t.length >= 6) {
+    const nl = t.indexOf("\n");
+    if (nl > 0 && nl < t.length - 3) c = t.slice(nl + 1, t.length - 3).trim();
+  }
   return c.trim() === "" ? null : c;
 }
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));

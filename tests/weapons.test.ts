@@ -345,3 +345,23 @@ describe("日英バイアステスト", () => {
     expect(s2.meanMightDiff).toBe(3);
   });
 });
+
+describe("安定性（最適化S4）", () => {
+  it("Claude が中断の合図を無視しても、スキップしたらすぐ待つのをやめる", async () => {
+    const { askClaude } = await import("../src/weapons/generator");
+    const never = { json: () => new Promise<never>(() => {}) };
+    const ctl = new AbortController();
+    setTimeout(() => ctl.abort(), 20);
+    const t0 = Date.now();
+    const r = await askClaude(never, "p", ctl.signal, true);
+    expect(r).toEqual({ reason: "skipped" });
+    expect(Date.now() - t0).toBeLessThan(500);
+  });
+
+  it("巨大なコードは正規表現の前に捨てる（固まらない）", async () => {
+    const { normalizeCode } = await import("../src/weapons/schema");
+    const t0 = performance.now();
+    expect(normalizeCode("```\n" + " ".repeat(200000))).toBeNull();
+    expect(performance.now() - t0).toBeLessThan(50);
+  });
+});
