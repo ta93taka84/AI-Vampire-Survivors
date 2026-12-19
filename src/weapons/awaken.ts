@@ -1,4 +1,4 @@
-import { buildAwakenPrompt } from "../llm/prompt";
+import { AWAKEN_ADD_TARGET, buildAwakenPrompt } from "../llm/prompt";
 import type { SampleFn } from "../llm/runtime";
 import { forge } from "./balance";
 import type { ReadyWeapon } from "./balance";
@@ -127,22 +127,28 @@ async function generateAwakeningCore(
       return fallbackResult(w, "fallback", ans.reason, retry?.error);
     }
     if ((ans.raw as Record<string, unknown> | null)?.inappropriate === true) return fallbackResult(w, "fallback", "inappropriate");
-    const valid = validateAwakening(ans.raw);
+    // Claude は足すコード（add）だけ返す。元のコードの後ろにつないで1本にする（古い形の code 全体も受け付ける）
+    const raw = ans.raw as Record<string, unknown> | null;
+    const add = normalizeCode(raw?.add);
+    const valid = validateAwakening(add !== null && raw ? { ...raw, code: `${w.spec.code}\n${add}` } : raw);
     const awakening = valid && withReadableName(valid, w.spec);
     if (!awakening) {
-      retry = { code: "", error: "JSON の項目が足りない・形が違う（name, effect, code が必要）" };
+      const tooLong = add !== null && w.spec.code.length + add.length + 1 > LIMITS.codeChars;
+      retry = tooLong
+        ? { code: "", error: `足したコードが ${add.length} 文字で長すぎる（元と合わせて ${LIMITS.codeChars} 文字まで。目安 ${AWAKEN_ADD_TARGET} 文字）` }
+        : { code: "", error: "JSON の項目が足りない・形が違う（name, effect, add が必要。add は空でない新しいコード）" };
       continue;
     }
     // 名前だけ変わってコードが元のまま（または空白だけの違い）なら、1回だけ作り直してもらう
     const squash = (c: string) => c.replace(/\s+/g, "");
     if (attempt === 0 && squash(awakening.code) === squash(w.spec.code)) {
-      retry = { code: "", error: "コードが元と同じ。元の動きを残したまま、新しい動きを1つ足したコード全体を返す" };
+      retry = { code: "", error: "コードが元と同じ。新しい動きを1つ足すコードを add に入れる" };
       continue;
     }
     const weapon = applyAwakening(w, awakening);
     if (!weapon) {
       const r = forge({ ...w.spec, code: awakening.code }, w.spec.tier);
-      retry = { code: awakening.code, error: r.ok ? "不明" : r.error };
+      retry = { code: add ?? awakening.code, error: r.ok ? "不明" : r.error };
       continue;
     }
     await deps.store.setAwaken(id, {

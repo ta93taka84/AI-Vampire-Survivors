@@ -49,6 +49,15 @@ describe("覚醒", () => {
     expect(r.weapon.scale).toBeGreaterThan(0);
   });
 
+  it("足すコード（add）だけの応答は、元のコードの後ろにつないで1本にする", async () => {
+    const add = "var f0 = weapon.fire; weapon.fire = function (g) { f0(g); g.fx({ kind: 'ring', x: g.player.x, y: g.player.y }); };";
+    const { sample, prompts } = fake(() => ({ inappropriate: false, name: "灼熱の大蛇鞭", effect: "4体を焼き焦がす", add }));
+    const r = await generateAwakening(whip, { sample, store: new MemoryStore() });
+    expect(r.source).toBe("llm");
+    expect(r.weapon.spec.code).toBe(`${whip.spec.code}\n${add}`);
+    expect(prompts[0]).toContain('"add"');
+  });
+
   it("進化したコードが不合格なら1回作り直し、それでもだめなら元のコードのまま覚醒する", async () => {
     const f = fake(() => ({ ...good, code: "weapon.fire = function (g) { nope(); };" }));
     const r = await generateAwakening(whip, { sample: f.sample, store: new MemoryStore() });

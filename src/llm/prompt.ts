@@ -2,11 +2,13 @@ import { LIMITS } from "../weapons/script/api";
 
 // コードの目安の長さ（出力が短いほど応答が速い）。超えても上限までは通す
 export const CODE_TARGET = 1000;
+// 覚醒で足すコードの目安（元のコードは写させない。2026-12-19 の実データで覚醒は元の約970字を写し、新しい部分は約650字だった）
+export const AWAKEN_ADD_TARGET = 700;
 
 // 武器のコードの書き方（武器の生成と覚醒で共通）
 export const SCRIPT_GUIDE = `Weapon = small JS program (ES2020, no imports/async/timers/DOM). Keep it SHORT: aim under ${CODE_TARGET} chars, hard max ${LIMITS.codeChars}.
 Hooks on predefined \`weapon\` (at least one): fire(g) every g.cooldown s; tick(g) 10/s; hit(g,enemy); kill(g,enemy); hurt(g,amount).
-Top-level var persists. Math.random ok.
+Top-level var persists. Math.random ok. Omit fields you'd set to defaults; color defaults to the weapon colour (set it only for a different colour).
 g (read-only): player{x,y,hp,maxHp,moving,dirX,dirY} time level(1-8) cooldown awakened mine(number of my live shots+fields)
   enemies(n) -> up to 8 nearest {id,x,y,hp,maxHp,dist,boss,marks:{name:stacks}} (marks from any weapon). May be empty.
 Commands (values clamped; damage is a multiplier 0-5, rescaled by the game):
@@ -59,10 +61,12 @@ Current code (JSON string): ${JSON.stringify(spec.code)}
 
 ${SCRIPT_GUIDE}
 
-Evolve the code: keep its hooks and add one surprising new behaviour that grows out of it (new hook, second phase, mark resonance, transformation). Write it unconditionally (the new code IS the awakened form). It may exceed the length target by ~50%.
-The game raises damage by itself.
+Evolve it: write ONLY the NEW code. It is appended after the current code and runs after it, so the current hooks stay.
+Add one surprising new behaviour that grows out of it (new hook, second phase, mark resonance, transformation).
+To change an existing hook, wrap it: var f0 = weapon.fire; weapon.fire = function (g) { f0(g); /* new */ };
+Write it unconditionally (the added code IS the awakened form). Aim under ${AWAKEN_ADD_TARGET} chars. The game raises damage by itself.
 
 Reply with ONLY one JSON object:
 {"inappropriate": bool, "name": ≤20 chars, same language as the name, grander but recognisably evolved,
- "effect": one exciting sentence ≤50 chars saying what it now does, same language, "code": the complete new program as a string}${retryNote(retryError)}`;
+ "effect": one exciting sentence ≤50 chars saying what it now does, same language, "add": the new code to append, as a string}${retryNote(retryError)}`;
 }

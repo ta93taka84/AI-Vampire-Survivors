@@ -142,6 +142,13 @@ describe("試しの戦闘と強さの合わせ込み", () => {
     expect(m.ok && m.report.stop + m.report.move * 0.5).toBeLessThanOrEqual(132);
   });
 
+  it("印を縮めきっても止めすぎる武器は、間隔を延ばして合格にする（作り直さない）", () => {
+    const code = `weapon.fire = function (g) { var es = g.enemies(8); for (var i = 0; i < es.length; i++) g.line({ toward: es[i].id, length: 400, width: 10, damage: 1, mark: { kind: "stop", name: "縫", seconds: 3 } }); };`;
+    const m = measure(code, 0.5, 0);
+    expect(m.ok, m.ok ? "" : m.error).toBe(true);
+    expect(m.ok && m.cooldown).toBeGreaterThan(0.5);
+  });
+
   it("回復だけの武器も、効き目があれば倍率 1 で合格（弱いまま使う）", () => {
     const m = measure(`weapon.fire = function (g) { g.heal(2); };`, 1, 1);
     expect(m.ok && m.scale).toBe(1);

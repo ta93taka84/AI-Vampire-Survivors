@@ -255,9 +255,10 @@ function measureAt(code: string, cooldown: number, tier: number, seed: number): 
     const weakest = runSim(code, cooldown, BASE_DAMAGE, seed, TAME_MIN);
     if ("error" in weakest) return { ok: false, error: weakest.error };
     if (tooMuch(weakest)) {
+      // 間隔を延ばせば収まることがある（measure で間隔を延ばして測り直す）
       return controlOf(weakest) > CONTROL_CAP * CONTROL_SLACK
-        ? { ok: false, error: `敵を止める・動かす効果が強すぎる（${Math.round(controlOf(first))} / 上限 ${CONTROL_CAP}。時間・範囲・回数を減らす）`, report: first }
-        : { ok: false, error: "敵を止める・遅くする・回復する効果が強すぎる（時間か範囲を減らす）", report: first };
+        ? { ok: false, error: `敵を止める・動かす効果が強すぎる（${Math.round(controlOf(first))} / 上限 ${CONTROL_CAP}。時間・範囲・回数を減らす）`, report: first, tooStrong: true }
+        : { ok: false, error: "敵を止める・遅くする・回復する効果が強すぎる（時間か範囲を減らす）", report: first, tooStrong: true };
     }
     // 合格する一番大きい倍率を対数の幅で二分探索する
     let lo = TAME_MIN, hi = 1;
