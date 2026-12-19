@@ -1,28 +1,64 @@
 import Phaser from "phaser";
-import { setTextQuiet } from "./glyphs";
 
 // 敵に当たったときのダメージ表示。
-const MAX_ACTIVE = 30;
-const PER_FRAME = 6; // 1フレームに新しく出す数。文字の作り直しは重いので、額の大きいものから出す // 多すぎると重く読めないので上限を設ける（超えたら一番古いものを使い回す）
+// 数字の絵（0〜9、縁取り付き）を1枚に描いておき、BitmapText で並べる。
+// Text は1つずつ文字を描き直して別の絵になるため重かった（2026-12-19 の測定で CPU×4 の端末で約0.9ms/フレーム）
+const MAX_ACTIVE = 30; // 多すぎると重く読めないので上限を設ける（超えたら一番古いものを使い回す）
+const PER_FRAME = 6; // 1フレームに新しく出す数（額の大きいものから出す）
 const LIFE = 0.6;
 const RISE = 28;
+const FONT = { key: "dmg-digits", bold: "dmg-digits-bold", px: 32, stroke: 5 };
 
 // 大きさは額で決める（強い一撃ほど目立つ）。覚醒した武器は金色
 const sizeOf = (amount: number) => Math.round(Math.min(24, 12 + 3 * Math.log10(amount)));
 
 interface Pop {
-  text: Phaser.GameObjects.Text;
+  text: Phaser.GameObjects.BitmapText;
   age: number;
   y0: number;
 }
 
+// 白い数字（縁は黒）を等幅のマスに描き、数字だけの BitmapFont として登録する。色は tint で付ける
+function makeDigitFont(scene: Phaser.Scene, key: string, bold: boolean): void {
+  if (scene.cache.bitmapFont.exists(key)) return;
+  const font = `${bold ? "bold " : ""}${FONT.px}px 'Noto Sans JP', sans-serif`;
+  const probe = document.createElement("canvas").getContext("2d")!;
+  probe.font = font;
+  const dw = Math.ceil(Math.max(...[..."0123456789"].map((c) => probe.measureText(c).width)));
+  const cw = dw + FONT.stroke * 2;
+  const ch = Math.ceil(FONT.px * 1.25 + FONT.stroke * 2);
+  const tex = scene.textures.createCanvas(key, cw * 10, ch)!;
+  const ctx = tex.getContext();
+  ctx.font = font;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = FONT.stroke;
+  ctx.strokeStyle = "#000000";
+  ctx.fillStyle = "#ffffff";
+  for (let i = 0; i < 10; i++) {
+    ctx.strokeText(String(i), cw * i + cw / 2, ch / 2);
+    ctx.fillText(String(i), cw * i + cw / 2, ch / 2);
+  }
+  tex.refresh();
+  // Parse は { data, texture, frame } を返す（型の宣言はこの形と違うので、実際の形で扱う）
+  const entry = Phaser.GameObjects.RetroFont.Parse(scene, {
+    image: key, width: cw, height: ch, chars: "0123456789", charsPerRow: 10, lineSpacing: 0,
+  } as unknown as Phaser.Types.GameObjects.BitmapText.RetroFontConfig) as unknown as { data: { chars: Record<string, { xAdvance: number }> } };
+  // 等幅のマスの余白（縁取りの分）だけ字の間を詰める
+  for (const c of Object.values(entry.data.chars)) c.xAdvance = Math.round(dw + FONT.stroke * 0.6);
+  scene.cache.bitmapFont.add(key, entry);
+}
+
 export class DamageNumbers {
   private active: Pop[] = [];
-  private pool: Phaser.GameObjects.Text[] = [];
-
-  constructor(private scene: Phaser.Scene) {}
-
+  private pool: Phaser.GameObjects.BitmapText[] = [];
   private pending: { x: number; y: number; amount: number; awakened: boolean }[] = [];
+
+  constructor(private scene: Phaser.Scene) {
+    makeDigitFont(scene, FONT.key, false);
+    makeDigitFont(scene, FONT.bold, true);
+  }
 
   add(x: number, y: number, amount: number, awakened = false): void {
     if (amount >= 1) this.pending.push({ x, y, amount, awakened });
@@ -30,20 +66,16 @@ export class DamageNumbers {
 
   private show(x: number, y: number, amount: number, awakened: boolean): void {
     let text = this.pool.pop();
-    if (!text && this.active.length >= MAX_ACTIVE) {
-      const oldest = this.active.shift()!;
-      text = oldest.text;
-    }
-    if (!text) {
-      text = this.scene.add.text(0, 0, "", { fontFamily: "'Noto Sans JP', sans-serif", stroke: "#000000", strokeThickness: 3 });
-      text.setOrigin(0.5, 1).setDepth(10);
-    }
+    if (!text && this.active.length >= MAX_ACTIVE) text = this.active.shift()!.text;
     const size = sizeOf(amount);
-    // 書式をまとめて変えてから文字を1回だけ描き直す（1回ずつ変えると、そのたびに描き直しが走る）
-    // （setStyle・setText はそれぞれ描き直すので、書式は描き直さずに変え、最後に1回だけ描く）
-    text.style.setStyle({ color: awakened ? "#ffd36b" : "#ffffff", fontSize: `${size}px`, fontStyle: size >= 18 || awakened ? "bold" : "normal" }, false, false);
-    setTextQuiet(text, String(Math.round(amount)));
-    text.style.update(true); // 文字の大きさを測り直して1回だけ描く
+    const key = size >= 18 || awakened ? FONT.bold : FONT.key;
+    if (!text) {
+      text = this.scene.add.bitmapText(0, 0, key, "");
+      text.setOrigin(0.5, 1).setDepth(10);
+    } else if (text.font !== key) text.setFont(key);
+    // 絵は 32px で描いてあるので、縁取りを含む見た目の大きさが元の Text とほぼ同じになるよう 1.25 倍で並べる
+    text.setFontSize(size * 1.25).setText(String(Math.round(amount)));
+    text.setTint(awakened ? 0xffd36b : 0xffffff);
     text.setPosition(x + (Math.random() - 0.5) * 10, y - 12).setAlpha(1).setVisible(true);
     this.active.push({ text, age: 0, y0: text.y });
   }
