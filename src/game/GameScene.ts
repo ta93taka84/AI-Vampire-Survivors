@@ -612,6 +612,13 @@ export class GameScene extends Phaser.Scene {
         signal.addEventListener("abort", onSkip);
         r = await pre.result;
         signal.removeEventListener("abort", onSkip);
+        // 先取りが一時的な理由で失敗していたら、覚醒画面でもう一度だけ聞く（通信エラー・時間切れ・回数制限、
+        // または先取りの時点では Claude の準備がまだだった）。中身の不合格（invalid）は聞き直さない（さらに約20秒かかる）
+        const transient = r.source === "fallback" && (r.reason === "error" || r.reason === "timeout" || r.reason === "rate_limited");
+        if (!signal.aborted && (transient || r.source === "mock")) {
+          const deps = await getGeneratorDeps();
+          if (deps.sample) r = await generateAwakening(w.ready, deps, signal);
+        }
       } else {
         r = await generateAwakening(w.ready, await getGeneratorDeps(), signal);
       }
