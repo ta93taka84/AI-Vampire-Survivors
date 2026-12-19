@@ -223,12 +223,13 @@ describe("箱の安全（16回目）", () => {
 });
 
 describe("箱の安全（16回目・重い再帰）", () => {
-  it("再帰＋try/finally は1回で止まり、長く固まらない", async () => {
+  it("再帰＋try/finally は10秒以内の2回目で止まり、長く固まらない", async () => {
     await loadSandbox();
     const b = ScriptBox.create(`function f(){ try{ f(); } finally { f(); } } weapon.fire = function (g) { g.shot({}); f(); };`, 1);
     if ("error" in b) throw new Error(b.error);
     const t0 = performance.now();
     b.call("fire", { cap: 40, player: {}, enemies: [] }, 0);
+    expect(b.broken).toBeNull(); // 1回だけなら見逃す（端末の一時的な引っかかりのことがある）
     b.call("fire", { cap: 40, player: {}, enemies: [] }, 10);
     const ms = performance.now() - t0;
     expect(b.broken).toMatch(/長すぎる/);

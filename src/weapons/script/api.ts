@@ -6,7 +6,8 @@ export const LIMITS = {
   memoryBytes: 4 * 1024 * 1024, // 箱1つのメモリ
   stackBytes: 32 * 1024, // 深いと、再帰＋try/finally で打ち切りが効くまで長くかかる
   callMs: 4, // 1回の呼び出しの時間（超えたらその回は打ち切り）
-  hardCallMs: 40, // 1回がこれを超えたら（打ち切りが遅れて効いた）その場で武器を止める
+  hardCallMs: 40, // 1回がこれを超えること（打ち切りが遅れて効いた）が hardWindowMs 以内に2回あれば武器を止める
+  hardWindowMs: 10000,
   loadMs: 50, // コードの読み込み
   budgetMsPerSec: 12, // 1秒あたりの合計時間
   overBudgetSeconds: 3, // 合計時間を超えた秒がこれだけ続いたら武器を止める

@@ -77,6 +77,7 @@ export class ScriptBox {
   totalMs = 0; // 試しの戦闘で速さを測るため
   calls = 0;
   broken: string | null = null; // 止めた理由
+  private lastHardAt = -Infinity; // 前に1回の処理が長すぎた時刻
 
   private constructor(private rt: QuickJSRuntime, private vm: QuickJSContext, readonly hooks: Set<Hook>) {}
 
@@ -163,8 +164,12 @@ export class ScriptBox {
     this.calls += 1;
     h.dispose();
     j.dispose();
-    // 打ち切りが効くまで長くかかった（try/finally の深い再帰など）。画面が固まるので1回で止める
-    if (ms > LIMITS.hardCallMs) this.broken = "1回の処理が長すぎる";
+    // 打ち切りが効くまで長くかかった（try/finally の深い再帰など）。画面が固まるので、10秒以内に2回なら止める
+    // （1回だけなら、端末の一時的な引っかかりのことがあるので見逃す）
+    if (ms > LIMITS.hardCallMs) {
+      if (now - this.lastHardAt < LIMITS.hardWindowMs) this.broken = "1回の処理が長すぎる";
+      this.lastHardAt = now;
+    }
     if (r.error) {
       const e = errorText(vm.dump(r.error));
       r.error.dispose();
