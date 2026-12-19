@@ -3,6 +3,7 @@ import { BOSS_CHARGE, BOSS_HIT, BOSSES, EFFECTS, ENEMY, ENEMY_KINDS, PLAYER, REC
 import { showAreaName, showBrokenToast, showStartHint, showMaxLevelToast, showResult, showUpgradeToast, showWeaponToast, updateHud } from "../ui/hud";
 import { showAwakening } from "../ui/awakenModal";
 import { AWAKEN_BONUS, generateAwakening } from "../weapons/awaken";
+import type { AwakenResult } from "../weapons/awaken";
 import { askLevelUp, askUpgrade } from "../ui/levelUpModal";
 import { uiPause } from "../ui/pause";
 import { DamageNumbers } from "./damageNumbers";
@@ -86,6 +87,8 @@ export class GameScene extends Phaser.Scene {
     for (const w of this.weapons) w.dispose(); // やり直しのとき、前の箱を片付ける
     // 最初の武器もプレイヤーが言葉から作る（開始してすぐ入力画面を出す）
     this.weapons = [];
+    for (const pre of this.prefetched.values()) pre.ctl.abort(); // やり直し：前の回の先取りは止める
+    this.prefetched.clear();
     this.nextEnemyId = 1;
     this.dirX = 0;
     this.dirY = 1;
@@ -562,8 +565,20 @@ export class GameScene extends Phaser.Scene {
     }
     const before = w.levelStats(w.level);
     w.level += 1;
+    if (w.level === MAX_LEVEL - 1) this.prefetchAwakening(w);
     if (w.maxed) await this.awakenWeapon(w, before);
     else showUpgradeToast(w.spec.name, w.level - 1, before, w.levelStats(w.level));
+  }
+
+  // 覚醒の先取り：Lv7 になった時点で覚醒の生成を裏で始め、Lv8 の覚醒画面の待ち（約10秒）をなくす。
+  // Lv8 まで上げずに終わると Claude の1回分は使われないまま（作られた覚醒は保存され、同じ武器の次の覚醒で使われる）
+  private prefetched = new Map<Weapon, { ctl: AbortController; result: Promise<AwakenResult> }>();
+
+  private prefetchAwakening(w: Weapon): void {
+    if (w.awakened || this.prefetched.has(w)) return;
+    const ctl = new AbortController();
+    const result = getGeneratorDeps().then((deps) => generateAwakening(w.ready, deps, ctl.signal));
+    this.prefetched.set(w, { ctl, result });
   }
 
   // 最大レベルに達したら覚醒する。Claude がコードを進化させる（名前・説明・効果も）
@@ -573,7 +588,18 @@ export class GameScene extends Phaser.Scene {
     const oldScale = w.ready.scale;
     if (!REDUCED_MOTION) this.cameras.main.flash(600, 255, 211, 107);
     await showAwakening(oldName, async (signal) => {
-      const r = await generateAwakening(w.ready, await getGeneratorDeps(), signal);
+      const pre = this.prefetched.get(w);
+      this.prefetched.delete(w);
+      let r: AwakenResult;
+      if (pre) {
+        // スキップされたら先取りの生成を止める（代わりの覚醒になる）
+        const onSkip = () => pre.ctl.abort();
+        signal.addEventListener("abort", onSkip);
+        r = await pre.result;
+        signal.removeEventListener("abort", onSkip);
+      } else {
+        r = await generateAwakening(w.ready, await getGeneratorDeps(), signal);
+      }
       console.log("[awaken]", r);
       w.awaken(r.weapon);
       const after = w.levelStats(w.level);
