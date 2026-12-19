@@ -1,4 +1,5 @@
 import type Phaser from "phaser";
+import type { CircleLayer } from "../game/circles";
 import type { GlyphLayer } from "../game/glyphs";
 import type { Enemy, Vec } from "../game/types";
 import { AWAKEN_BONUS } from "./awaken";
@@ -92,21 +93,19 @@ export class Weapon {
     this.core = null;
   }
 
-  draw(g: Phaser.GameObjects.Graphics, glyphs: GlyphLayer): void {
+  draw(g: Phaser.GameObjects.Graphics, glyphs: GlyphLayer, circles: CircleLayer): void {
     const c = this.core;
     if (!c) return;
     const base = this.color;
     const col = (v?: string) => (v ? (this.awakened ? brighten(hex(v), 0.35) : hex(v)) : base);
     const glow = (x: number, y: number, r: number) => {
       if (!this.awakened) return;
-      g.fillStyle(AWAKEN_GLOW, 0.12);
-      g.fillCircle(x, y, r * 1.4);
+      circles.fill(x, y, r * 1.4, AWAKEN_GLOW, 0.12);
     };
 
     for (const f of c.fields) {
       const fade = Math.min(1, (f.life - f.age) / 0.3, f.age / 0.15);
-      g.fillStyle(col(f.color), 0.16 * fade);
-      g.fillCircle(f.x, f.y, f.radius);
+      circles.fill(f.x, f.y, f.radius, col(f.color), 0.16 * fade);
       g.lineStyle(2, this.awakened ? AWAKEN_GLOW : col(f.color), 0.5 * fade);
       g.strokeCircle(f.x, f.y, f.radius);
       // 色だけでは場の武器どうしを見分けにくいので、中心に武器の字を薄く出す
@@ -125,22 +124,17 @@ export class Weapon {
     }
     for (const b of c.bursts) {
       const t = 1 - b.life / 0.3;
-      g.fillStyle(col(b.color), 0.35 * (1 - t));
-      g.fillCircle(b.x, b.y, b.radius * (0.6 + 0.4 * t));
+      circles.fill(b.x, b.y, b.radius * (0.6 + 0.4 * t), col(b.color), 0.35 * (1 - t));
     }
     for (const s of c.shots) {
       const color = col(s.color);
       if (s.motion === "fall") {
         // 落ちてくる影と、上から近づく物
         const t = Math.min(1, s.age / s.life);
-        g.fillStyle(0x000000, 0.25 + 0.25 * t);
-        g.fillEllipse(s.x, s.y, s.radius * 2.4 * t + 4, s.radius * 1.2 * t + 2);
+        circles.fill(s.x, s.y, s.radius * 1.2 * t + 2, 0x000000, 0.25 + 0.25 * t, s.radius * 0.6 * t + 1);
         const y = s.y - (1 - t) * 160;
         if (s.shape === "glyph" && s.glyph) glyphs.draw(s.x, y, s.glyph, css(color), s.radius * 2.4);
-        else {
-          g.fillStyle(color, 1);
-          g.fillCircle(s.x, y, s.radius);
-        }
+        else circles.fill(s.x, y, s.radius, color, 1);
         continue;
       }
       glow(s.x, s.y, s.radius);
@@ -164,8 +158,7 @@ export class Weapon {
         // 字が無ければ丸で描く
         // falls through
         default:
-          g.fillStyle(color, 1);
-          g.fillCircle(s.x, s.y, s.radius);
+          circles.fill(s.x, s.y, s.radius, color, 1);
       }
     }
     for (const f of c.fx) {
@@ -175,10 +168,9 @@ export class Weapon {
         g.lineStyle(2, color, 1 - t);
         g.strokeCircle(f.x, f.y, f.size * (0.4 + t));
       } else if (f.kind === "spark") {
-        g.fillStyle(color, 1 - t);
         for (let i = 0; i < 4; i++) {
           const a = i * 1.571 + f.size;
-          g.fillCircle(f.x + Math.cos(a) * f.size * t, f.y + Math.sin(a) * f.size * t, 2);
+          circles.fill(f.x + Math.cos(a) * f.size * t, f.y + Math.sin(a) * f.size * t, 2, color, 1 - t);
         }
       } else if (f.text) {
         glyphs.draw(f.x, f.y - 20 * t, f.text, css(color), f.size, 1 - t);

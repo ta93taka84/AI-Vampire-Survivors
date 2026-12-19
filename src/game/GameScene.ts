@@ -19,6 +19,7 @@ import { MAX_LEVEL, Weapon } from "../weapons/runtime";
 import { clock, loadRecords, saveRecord } from "./record";
 import type { LevelStats } from "../weapons/runtime";
 import type { World } from "../weapons/script/engine";
+import { CircleLayer } from "./circles";
 import { GlyphLayer } from "./glyphs";
 import { clearKeys, moveVector } from "./keyboard";
 import { moveEnemy, stepMarks, weakness } from "./marks";
@@ -46,6 +47,7 @@ export class GameScene extends Phaser.Scene {
   private weapons: Weapon[] = [];
   private world!: World;
   private glyphs!: GlyphLayer;
+  private circles!: CircleLayer;
   private nextEnemyId = 1;
   private dirX = 0; // 最後に動いた向き（武器のコードが読む）
   private dirY = 1;
@@ -145,6 +147,7 @@ export class GameScene extends Phaser.Scene {
     this.moving = false;
     this.facingLeft = false;
     this.g = this.add.graphics();
+    this.circles = new CircleLayer(this); // g の後に作る（同じ深さで g より上に描く）
     this.warnG = this.add.graphics().setDepth(5);
     this.slowTime = 2;
     this.slowSum = 0;
@@ -740,7 +743,9 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.glyphs.begin(this.player.x, this.player.y);
-    for (const w of this.weapons) w.draw(g, this.glyphs);
+    this.circles.begin();
+    for (const w of this.weapons) w.draw(g, this.glyphs, this.circles);
+    this.circles.end();
     this.glyphs.end();
 
   }
