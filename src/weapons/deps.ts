@@ -30,6 +30,7 @@ class LateStore implements WeaponStore {
   setKey(key: string, spec: WeaponSpec, meta: Record<string, unknown>) { return this.write((s) => s.setKey(key, spec, meta)); }
   async getAwaken(id: string) { return (await this.mem.getAwaken(id)) ?? (this.db ? this.db.getAwaken(id) : null); }
   setAwaken(id: string, data: Record<string, unknown>) { return this.write((s) => s.setAwaken(id, data)); }
+  setFail(data: Record<string, unknown>) { return this.write((s) => s.setFail?.(data) ?? Promise.resolve()); }
 }
 
 const store = new LateStore();

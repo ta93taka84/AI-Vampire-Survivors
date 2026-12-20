@@ -15,6 +15,8 @@ export interface WeaponStore {
   // 覚醒結果（未検証の生データを返す。検証は awaken.ts で行う）
   getAwaken(id: string): Promise<unknown>;
   setAwaken(id: string, data: Record<string, unknown>): Promise<void>;
+  // 生成に失敗したときの記録（原因を後から調べるため。読み戻しはしない）
+  setFail?(data: Record<string, unknown>): Promise<void>;
 }
 
 export class MemoryStore implements WeaponStore {
@@ -113,5 +115,8 @@ export class DbStore implements WeaponStore {
   async setAwaken(id: string, data: Record<string, unknown>) {
     await this.mem.setAwaken(id, data);
     this.write(`awakened2/${id}`, data);
+  }
+  async setFail(data: Record<string, unknown>) {
+    this.write(`fails2/f${this.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`, data);
   }
 }

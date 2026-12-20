@@ -8,7 +8,7 @@ export const AWAKEN_ADD_TARGET = 700;
 // 武器のコードの書き方（武器の生成と覚醒で共通）
 export const SCRIPT_GUIDE = `Weapon = small JS program (ES2020, no imports/async/timers/DOM). Keep it SHORT: aim under ${CODE_TARGET} chars, hard max ${LIMITS.codeChars}.
 Hooks on predefined \`weapon\` (at least one): fire(g) every g.cooldown s; tick(g) 10/s; hit(g,enemy); kill(g,enemy); hurt(g,amount).
-Top-level var persists. Math.random ok. Omit fields you'd set to defaults; color defaults to the weapon colour (set it only for a different colour).
+Top-level var persists. Math.random ok. In command options inside the code, omit options you'd set to defaults; a command's color defaults to the weapon colour.
 g (read-only): player{x,y,hp,maxHp,moving,dirX,dirY} time level(1-8) cooldown awakened mine(number of my live shots+fields)
   enemies(n) -> up to 8 nearest {id,x,y,hp,maxHp,dist,boss,marks:{name:stacks}} (marks from any weapon). May be empty.
 Commands (values clamped; damage is a multiplier 0-5, rescaled by the game):
@@ -42,7 +42,7 @@ Player text (JSON string): ${JSON.stringify(input)}
 
 ${SCRIPT_GUIDE}
 
-Reply with ONLY one JSON object:
+Reply with ONLY one JSON object with ALL of these fields:
 {"inappropriate": bool (sexual, hateful, harassing or demeaning to real people/groups; fantasy violence is fine),
  "key": core concept in English snake_case, 1-4 words, same for any language ("炎の鞭" = "fire_whip"),
  "name": ≤20 chars, "effect": one sentence ≤50 chars saying what it does, "color": "#rrggbb", "glyph": 1-2 chars or "",

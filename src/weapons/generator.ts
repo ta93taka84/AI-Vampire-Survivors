@@ -132,6 +132,14 @@ export async function askClaude(
   }
 }
 
+// 応答の項目名と型（中身は残さない。足りない項目を見分けるため）
+export function describeFields(raw: unknown): string {
+  if (typeof raw !== "object" || raw === null) return typeof raw;
+  if (Array.isArray(raw)) return "array";
+  return Object.entries(raw as Record<string, unknown>).slice(0, 20)
+    .map(([k, v]) => `${k.slice(0, 24)}:${Array.isArray(v) ? "array" : typeof v === "string" ? `string${v.length}` : typeof v}`).join(",");
+}
+
 const isInappropriate = (raw: unknown) =>
   typeof raw === "object" && raw !== null && (raw as Record<string, unknown>).inappropriate === true;
 const codeOf = (raw: unknown) => {
@@ -178,9 +186,17 @@ async function generateWeaponCore(
   const slot = () => opts.noRateLimit || takeRateSlot(Date.now());
   if (!slot()) return { weapon: fallbackWeapon(input), source: "fallback", reason: "rate_limited" };
 
-  const fail = (reason: FallbackReason, error?: string, retried?: boolean): GenerateResult => ({
-    weapon: fallbackWeapon(input, reason === "inappropriate"), source: "fallback", reason, error, retried,
-  });
+  // 1回ごとに何が起きたか（失敗したときだけ共有DBに残し、原因を後から調べる）
+  const steps: Record<string, unknown>[] = [];
+  const fail = (reason: FallbackReason, error?: string, retried?: boolean): GenerateResult => {
+    if (reason !== "skipped" && !opts.bypassCache) {
+      void Promise.resolve(deps.store.setFail?.({
+        kind: "weapon", input: norm, reason, error: error ?? null, steps,
+        modelTier: LLM.modelTier, totalMs: Date.now() - started, createdAt: Date.now(),
+      })).catch(() => {});
+    }
+    return { weapon: fallbackWeapon(input, reason === "inappropriate"), source: "fallback", reason, error, retried };
+  };
 
   // 運は1回だけ引く（作り直しのたびに引き直すと、運の悪い段階だけで落ちた武器が運で通るようになり、公平でない）
   const luck = opts.bypassCache ? 0.5 : (deps.random ?? Math.random)();
@@ -192,7 +208,10 @@ async function generateWeaponCore(
     const t0 = Date.now();
     const ans = await askClaude(deps.sample, buildWeaponPrompt(input, retry), opts.signal, !opts.bypassCache && attempt === 0);
     claudeMs.push(Date.now() - t0);
+    const step: Record<string, unknown> = { ms: Date.now() - t0 };
+    steps.push(step);
     if ("reason" in ans) {
+      step.stage = "ask"; step.reason = ans.reason;
       // JSON として読めない応答は、項目欠けと同じく1回だけ作り直してもらう
       if (ans.reason === "invalid" && attempt === 0) {
         retry = { code: "", error: "応答が JSON として読めなかった。JSON オブジェクト1つだけを返す" };
@@ -204,6 +223,7 @@ async function generateWeaponCore(
 
     const parsed = validateSpec(ans.raw);
     if (!parsed) {
+      step.stage = "parse"; step.fields = describeFields(ans.raw);
       // 理由は正確に伝える。長すぎるコードは送り返さない（作り直しの指示が膨らみ、また長いコードが返るため）
       const c = (ans.raw as Record<string, unknown> | null)?.code;
       retry = typeof c === "string" && c.length > LIMITS.codeChars
@@ -231,6 +251,7 @@ async function generateWeaponCore(
     await yieldFrame();
     const r = forge(parsed, tier);
     if (!r.ok) {
+      step.stage = "forge"; step.error = r.error; step.codeChars = parsed.code.length; step.cooldown = parsed.cooldown; step.might = parsed.might; step.tier = tier;
       retry = { code: parsed.code, error: r.error };
       continue;
     }

@@ -155,6 +155,21 @@ describe("Claude での生成", () => {
     expect(metas[0].totalMs).toBeGreaterThanOrEqual(0);
   });
 
+  it("2回とも項目が欠けて失敗したら、段階と項目名を失敗の記録に残す", async () => {
+    const fails: Record<string, unknown>[] = [];
+    class Spy extends MemoryStore {
+      async setFail(data: Record<string, unknown>) { fails.push(data); }
+    }
+    const { sample } = fakeSample(() => { const r = reply() as Record<string, unknown>; delete r.might; return r; });
+    const r = await generateWeapon("炎の鞭", { sample, store: new Spy() });
+    expect(r).toMatchObject({ source: "fallback", reason: "invalid" });
+    expect(fails).toHaveLength(1);
+    const steps = fails[0].steps as Record<string, unknown>[];
+    expect(steps.map((s) => s.stage)).toEqual(["parse", "parse"]);
+    expect(steps[0].fields).toMatch(/cooldown:number/);
+    expect(steps[0].fields).not.toMatch(/might/);
+  });
+
   it("同じ言葉（正規化後）は2回目以降 Claude を呼ばない", async () => {
     const { sample, calls } = fakeSample(() => reply());
     const store = new MemoryStore();
